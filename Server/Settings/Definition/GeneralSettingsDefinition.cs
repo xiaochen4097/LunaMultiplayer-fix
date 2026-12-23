@@ -1,4 +1,4 @@
-﻿using LmpCommon.Enums;
+using LmpCommon.Enums;
 using LmpCommon.Xml;
 using System;
 
@@ -80,5 +80,8 @@ namespace Server.Settings.Definition
 
         [XmlComment(Value = "Max number of parts that a vessel can have when spawning")]
         public int MaxVesselParts { get; set; } = 200;
+
+        [XmlComment(Value = "Sync custom waypoints (ScenarioCustomWaypoints) across players and persist them on the server")]
+        public bool SyncCustomWaypoints { get; set; } = true;
     }
 }

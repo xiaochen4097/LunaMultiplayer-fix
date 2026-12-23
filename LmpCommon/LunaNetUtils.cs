@@ -1,17 +1,32 @@
-﻿using System;
+using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
-
+#if NET
+using System.Net.Http;
+#else
 #pragma warning disable SYSLIB0014
+#endif
 
 namespace LmpCommon
 {
     public static class LunaNetUtils
     {
+#if NET
+        private static readonly HttpClient SharedHttpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+#endif
+
+        private static readonly string[] VirtualOrVpnKeywords =
+        {
+            "radmin", "hamachi", "zerotier", "tailscale", "wireguard", "openvpn",
+            "wintun", "tap-windows", "nordlynx", "virtualbox", "vmware",
+            "hyper-v", "vethernet", "docker", "wsl", "vpn", "utun"
+        };
+
         public static bool IsTcpPortInUse(int port)
         {
             try
@@ -40,22 +55,124 @@ namespace LmpCommon
 
         public static IPAddress GetOwnInternalIPv4Address()
         {
-            var ni = GetNetworkInterface(AddressFamily.InterNetwork);
-            if (ni == null)
+            try
+            {
+                var candidates = new List<Ipv4InterfaceCandidate>();
+                foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (adapter == null
+                        || adapter.NetworkInterfaceType == NetworkInterfaceType.Loopback
+                        || adapter.NetworkInterfaceType == NetworkInterfaceType.Unknown)
+                        continue;
+
+                    var isUp = adapter.OperationalStatus == OperationalStatus.Up;
+                    var isVirtualOrVpn = IsVirtualOrVpnInterface(adapter.NetworkInterfaceType, adapter.Name, adapter.Description);
+
+                    try
+                    {
+                        var properties = adapter.GetIPProperties();
+                        foreach (var unicastAddress in properties.UnicastAddresses)
+                        {
+                            var address = unicastAddress?.Address;
+                            if (address != null && address.AddressFamily == AddressFamily.InterNetwork)
+                            {
+                                candidates.Add(new Ipv4InterfaceCandidate(address, isUp, isVirtualOrVpn));
+                            }
+                        }
+                    }
+                    catch (Exception)
+                    {
+                        // Skip adapters whose properties cannot be read on this platform
+                    }
+                }
+
+                return SelectBestInternalIPv4Address(candidates);
+            }
+            catch (Exception)
             {
                 return IPAddress.Loopback;
             }
+        }
 
-            var properties = ni.GetIPProperties();
-            foreach (var unicastAddress in properties.UnicastAddresses)
+        /// <summary>
+        /// Returns true when the address is an RFC 1918 private IPv4 address.
+        /// </summary>
+        public static bool IsPrivateIPv4(this IPAddress address)
+        {
+            if (address == null || address.AddressFamily != AddressFamily.InterNetwork)
+                return false;
+
+            var bytes = address.GetAddressBytes();
+            if (bytes.Length != 4)
+                return false;
+
+            return bytes[0] == 10
+                || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
+                || (bytes[0] == 192 && bytes[1] == 168);
+        }
+
+        internal static bool IsLinkLocalIPv4(IPAddress address)
+        {
+            if (address == null || address.AddressFamily != AddressFamily.InterNetwork)
+                return false;
+
+            var bytes = address.GetAddressBytes();
+            return bytes.Length == 4 && bytes[0] == 169 && bytes[1] == 254;
+        }
+
+        internal static bool IsVirtualOrVpnInterface(NetworkInterfaceType type, string name, string description)
+        {
+            if (type == NetworkInterfaceType.Tunnel || type == NetworkInterfaceType.Ppp)
+                return true;
+
+            return IsTunOrTapInterfaceName(name)
+                || ContainsVirtualOrVpnKeyword(name)
+                || ContainsVirtualOrVpnKeyword(description);
+        }
+
+        private static bool IsTunOrTapInterfaceName(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+                return false;
+
+            if (string.Equals(name, "tun", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "tap", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            if (name.Length >= 4
+                && (name.StartsWith("tun", StringComparison.OrdinalIgnoreCase)
+                    || name.StartsWith("tap", StringComparison.OrdinalIgnoreCase))
+                && char.IsDigit(name[3]))
+                return true;
+
+            return false;
+        }
+
+        internal static IPAddress SelectBestInternalIPv4Address(IEnumerable<Ipv4InterfaceCandidate> candidates)
+        {
+            if (candidates == null)
+                return IPAddress.Loopback;
+
+            IPAddress bestAddress = null;
+            var bestPriority = int.MaxValue;
+
+            foreach (var candidate in candidates)
             {
-                if (unicastAddress?.Address != null && unicastAddress.Address.AddressFamily == AddressFamily.InterNetwork)
+                var address = candidate.Address;
+                if (address == null || address.AddressFamily != AddressFamily.InterNetwork)
+                    continue;
+                if (IPAddress.IsLoopback(address) || IsLinkLocalIPv4(address))
+                    continue;
+
+                var priority = GetCandidatePriority(candidate);
+                if (priority < bestPriority)
                 {
-                    return unicastAddress.Address;
+                    bestPriority = priority;
+                    bestAddress = address;
                 }
             }
 
-            return IPAddress.Loopback;
+            return bestAddress ?? IPAddress.Loopback;
         }
 
         public static UnicastIPAddressInformation GetOwnInternalIPv6Network()
@@ -162,6 +279,26 @@ namespace LmpCommon
 
         #region Private
 
+#if NET
+        private static string TryGetIpAddress(string url)
+        {
+            try
+            {
+                var content = SharedHttpClient.GetStringAsync(url).GetAwaiter().GetResult();
+                var ipRegEx = new Regex(@"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b");
+                var result = ipRegEx.Matches(content);
+
+                if (result.Count > 0 && IPAddress.TryParse(result[0].Value, out var ip))
+                    return ip.ToString();
+            }
+            catch
+            {
+                // ignored
+            }
+
+            return null;
+        }
+#else
         private static string TryGetIpAddress(string url)
         {
             try
@@ -175,7 +312,7 @@ namespace LmpCommon
                         var ipRegEx = new Regex(@"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b");
                         var result = ipRegEx.Matches(reader.ReadToEnd());
 
-                        if (IPAddress.TryParse(result[0].Value, out var ip))
+                        if (result.Count > 0 && IPAddress.TryParse(result[0].Value, out var ip))
                             return ip.ToString();
                     }
                 }
@@ -187,40 +324,110 @@ namespace LmpCommon
 
             return null;
         }
+#endif
+
+        private static bool ContainsVirtualOrVpnKeyword(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+                return false;
+
+            for (var i = 0; i < VirtualOrVpnKeywords.Length; i++)
+            {
+                if (value.IndexOf(VirtualOrVpnKeywords[i], StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static int GetCandidatePriority(Ipv4InterfaceCandidate candidate)
+        {
+            if (candidate.IsUp)
+            {
+                if (!candidate.IsVirtualOrVpn)
+                    return candidate.Address.IsPrivateIPv4() ? 1 : 2;
+
+                return candidate.Address.IsPrivateIPv4() ? 3 : 4;
+            }
+
+            return candidate.Address.IsPrivateIPv4() ? 5 : 6;
+        }
 
         private static NetworkInterface GetNetworkInterface(AddressFamily addressFamily)
         {
-            var nics = NetworkInterface.GetAllNetworkInterfaces();
-            if (nics.Length < 1)
-                return null;
-
-            NetworkInterface best = null;
-            foreach (var adapter in nics)
+            try
             {
-                if (adapter.NetworkInterfaceType == NetworkInterfaceType.Loopback || adapter.NetworkInterfaceType == NetworkInterfaceType.Unknown)
-                    continue;
-                var ipVersion = addressFamily == AddressFamily.InterNetwork
-                    ? NetworkInterfaceComponent.IPv4
-                    : NetworkInterfaceComponent.IPv6;
-                if (!adapter.Supports(ipVersion))
-                    continue;
-                if (best == null)
-                    best = adapter;
-                if (adapter.OperationalStatus != OperationalStatus.Up)
-                    continue;
+                var nics = NetworkInterface.GetAllNetworkInterfaces();
+                if (nics.Length < 1)
+                    return null;
 
-                // Make sure this adapter has an address of the specified family
-                var properties = adapter.GetIPProperties();
-                foreach (var unicastAddress in properties.UnicastAddresses)
+                NetworkInterface best = null;
+                NetworkInterface tunnelWithAddress = null;
+                NetworkInterface tunnelBest = null;
+
+                foreach (var adapter in nics)
                 {
-                    if (unicastAddress?.Address != null && unicastAddress.Address.AddressFamily == addressFamily)
+                    if (adapter.NetworkInterfaceType == NetworkInterfaceType.Loopback || adapter.NetworkInterfaceType == NetworkInterfaceType.Unknown)
+                        continue;
+                    var ipVersion = addressFamily == AddressFamily.InterNetwork
+                        ? NetworkInterfaceComponent.IPv4
+                        : NetworkInterfaceComponent.IPv6;
+                    if (!adapter.Supports(ipVersion))
+                        continue;
+
+                    var isTunnel = addressFamily == AddressFamily.InterNetworkV6
+                        && adapter.NetworkInterfaceType == NetworkInterfaceType.Tunnel;
+                    var isUp = adapter.OperationalStatus == OperationalStatus.Up;
+                    var hasAddress = HasAddressOfFamily(adapter, addressFamily);
+
+                    if (isTunnel)
                     {
-                        // Yes it does, return this network interface.
-                        return adapter;
+                        if (tunnelBest == null)
+                            tunnelBest = adapter;
+                        if (isUp && hasAddress && tunnelWithAddress == null)
+                            tunnelWithAddress = adapter;
+                        continue;
                     }
+
+                    if (best == null)
+                        best = adapter;
+
+                    // Make sure this adapter has an address of the specified family
+                    if (isUp && hasAddress)
+                        return adapter;
                 }
+
+                return tunnelWithAddress ?? best ?? tunnelBest;
             }
-            return best;
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        private static bool HasAddressOfFamily(NetworkInterface adapter, AddressFamily addressFamily)
+        {
+            var properties = adapter.GetIPProperties();
+            foreach (var unicastAddress in properties.UnicastAddresses)
+            {
+                if (unicastAddress?.Address != null && unicastAddress.Address.AddressFamily == addressFamily)
+                    return true;
+            }
+            return false;
+        }
+
+        internal struct Ipv4InterfaceCandidate
+        {
+            public Ipv4InterfaceCandidate(IPAddress address, bool isUp, bool isVirtualOrVpn)
+            {
+                Address = address;
+                IsUp = isUp;
+                IsVirtualOrVpn = isVirtualOrVpn;
+            }
+
+            public IPAddress Address;
+            public bool IsUp;
+            public bool IsVirtualOrVpn;
         }
 
         #endregion

@@ -84,5 +84,24 @@ namespace ServerTest
             Assert.IsFalse(LockSystem.LockQuery.LockExists(LockType.Control, _vessel1, null));
             Assert.IsTrue(LockSystem.LockQuery.LockExists(LockType.Control, _vessel2, null));
         }
+
+        [TestMethod]
+        public void TestCannotStealKerbalLockWithoutForce()
+        {
+            const string kerbalName = "Jebediah Kerman";
+            var lockDef1 = new LockDefinition(LockType.Kerbal, _player1, kerbalName);
+            var lockDef2 = new LockDefinition(LockType.Kerbal, _player2, kerbalName);
+
+            bool repeated;
+            Assert.IsTrue(LockSystem.AcquireLock(lockDef1, false, out repeated));
+            Assert.IsTrue(LockSystem.LockQuery.LockExists(lockDef1));
+            Assert.IsTrue(LockSystem.LockQuery.LockBelongsToPlayer(LockType.Kerbal, Guid.Empty, kerbalName, _player1));
+
+            Assert.IsFalse(LockSystem.AcquireLock(lockDef2, false, out repeated));
+            Assert.IsTrue(LockSystem.LockQuery.LockBelongsToPlayer(LockType.Kerbal, Guid.Empty, kerbalName, _player1));
+
+            Assert.IsTrue(LockSystem.AcquireLock(lockDef2, true, out repeated));
+            Assert.IsTrue(LockSystem.LockQuery.LockBelongsToPlayer(LockType.Kerbal, Guid.Empty, kerbalName, _player2));
+        }
     }
 }

@@ -10,16 +10,20 @@ namespace Server.System.Scenario
         /// </summary>
         public static void WriteFacilityLevelDataToFile(string facilityId, float level)
         {
-            _ = Task.Run(() =>
+            _ = RunTrackedAsync(() =>
             {
-                lock (Semaphore.GetOrAdd("ScenarioUpgradeableFacilities", new object()))
+                lock (GetScenarioLock("ScenarioUpgradeableFacilities"))
                 {
                     if (!ScenarioStoreSystem.CurrentScenarios.TryGetValue("ScenarioUpgradeableFacilities", out var scenario)) return;
 
-                    var facilityNode = scenario.GetNode(facilityId).Value;
-                    facilityNode?.UpdateValue("lvl", level.ToString(CultureInfo.InvariantCulture));
+                    var facilityNode = scenario.GetNode(facilityId)?.Value;
+                    if (facilityNode == null) return;
+
+                    facilityNode.UpdateValue("lvl", level.ToString(CultureInfo.InvariantCulture));
                 }
-            });
+
+                BackupSystem.MarkDirty();
+            }, "WriteFacilityLevelDataToFile");
         }
     }
 }

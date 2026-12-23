@@ -10,15 +10,17 @@ namespace Server.System.Scenario
         /// </summary>
         public static void WriteFundsDataToFile(double funds)
         {
-            _ = Task.Run(() =>
+            _ = RunTrackedAsync(() =>
             {
-                lock (Semaphore.GetOrAdd("Funding", new object()))
+                lock (GetScenarioLock("Funding"))
                 {
                     if (!ScenarioStoreSystem.CurrentScenarios.TryGetValue("Funding", out var scenario)) return;
 
                     scenario.UpdateValue("funds", funds.ToString(CultureInfo.InvariantCulture));
                 }
-            });
+
+                BackupSystem.MarkDirty();
+            }, "WriteFundsDataToFile");
         }
     }
 }

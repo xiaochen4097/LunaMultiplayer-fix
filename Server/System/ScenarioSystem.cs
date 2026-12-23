@@ -1,4 +1,5 @@
-﻿using LmpCommon.Enums;
+using LmpCommon;
+using LmpCommon.Enums;
 using LmpCommon.Message.Data.Scenario;
 using LmpCommon.Message.Server;
 using Server.Client;
@@ -71,17 +72,20 @@ namespace Server.System
         {
             try
             {
-                var scenarioDataArray = ScenarioStoreSystem.CurrentScenarios.Keys.Select(s =>
-                {
-                    var scenarioConfigNode = ScenarioStoreSystem.GetScenarioInConfigNodeFormat(s);
-                    var serializedData = Encoding.UTF8.GetBytes(scenarioConfigNode ?? string.Empty);
-                    return new ScenarioInfo
+                var scenarioDataArray = ScenarioStoreSystem.CurrentScenarios.Keys
+                    .Where(s => GeneralSettings.SettingsStore.SyncCustomWaypoints
+                        || !string.Equals(Path.GetFileNameWithoutExtension(s), IgnoredScenarios.CustomWaypointsScenarioName, StringComparison.OrdinalIgnoreCase))
+                    .Select(s =>
                     {
-                        Data = serializedData,
-                        NumBytes = serializedData.Length,
-                        Module = Path.GetFileNameWithoutExtension(s)
-                    };
-                }).ToArray();
+                        var scenarioConfigNode = ScenarioStoreSystem.GetScenarioInConfigNodeFormat(s);
+                        var serializedData = Encoding.UTF8.GetBytes(scenarioConfigNode ?? string.Empty);
+                        return new ScenarioInfo
+                        {
+                            Data = serializedData,
+                            NumBytes = serializedData.Length,
+                            Module = Path.GetFileNameWithoutExtension(s)
+                        };
+                    }).ToArray();
 
                 var totalBytes = scenarioDataArray.Sum(s => s.NumBytes);
                 var modules = string.Join(", ", scenarioDataArray.Select(s => $"{s.Module}={s.NumBytes}"));
@@ -106,8 +110,13 @@ namespace Server.System
             LunaLog.Debug($"Saving {data.ScenarioCount} scenario modules from {client.PlayerName}");
             for (var i = 0; i < data.ScenarioCount; i++)
             {
+                var module = data.ScenariosData[i].Module;
+                if (!GeneralSettings.SettingsStore.SyncCustomWaypoints
+                    && string.Equals(module, IgnoredScenarios.CustomWaypointsScenarioName, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
                 var scenarioAsConfigNode = Encoding.UTF8.GetString(data.ScenariosData[i].Data, 0, data.ScenariosData[i].NumBytes);
-                ScenarioDataUpdater.RawConfigNodeInsertOrUpdate(data.ScenariosData[i].Module, scenarioAsConfigNode);
+                ScenarioDataUpdater.RawConfigNodeInsertOrUpdate(module, scenarioAsConfigNode);
             }
         }
     }

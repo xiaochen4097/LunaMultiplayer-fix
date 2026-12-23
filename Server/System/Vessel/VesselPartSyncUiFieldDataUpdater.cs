@@ -1,4 +1,4 @@
-﻿using LmpCommon.Enums;
+using LmpCommon.Enums;
 using LmpCommon.Message.Data.Vessel;
 using System;
 using System.Globalization;
@@ -23,15 +23,20 @@ namespace Server.System.Vessel
             if (VesselContext.RemovedVessels.ContainsKey(msgData.VesselId)) return;
 
             //Sync part changes ALWAYS and ignore the rate they arrive
-            _ = Task.Run(() =>
+            _ = RunTrackedAsync(() =>
             {
-                lock (Semaphore.GetOrAdd(msgData.VesselId, new object()))
+                var updated = false;
+                lock (GetVesselLock(msgData.VesselId))
                 {
                     if (!VesselStoreSystem.CurrentVessels.TryGetValue(msgData.VesselId, out var vessel)) return;
 
                     UpdateProtoVesselFileWithNewPartSyncUiFieldData(vessel, msgData);
+                    updated = true;
                 }
-            });
+
+                if (updated)
+                    BackupSystem.MarkDirty();
+            }, $"VesselPartSyncUiFieldDataUpdater({msgData.VesselId})");
         }
 
         /// <summary>

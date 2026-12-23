@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="14.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
@@ -171,6 +171,7 @@
     <Compile Include="Harmony\ModuleDockingNode_Undock.cs" />
     <Compile Include="Harmony\ModuleDockingNode_UndockSameVessel.cs" />
     <Compile Include="Harmony\ContractPreLoader_Filter.cs" />
+    <Compile Include="Harmony\ContractSystem_SpawnPreBuiltShip.cs" />
     <Compile Include="Harmony\ContractSystem_LoadContract.cs" />
     <Compile Include="Harmony\ContractSystem_OnAwake.cs" />
     <Compile Include="Harmony\ContractSystem_OnLoad.cs" />
@@ -231,6 +232,7 @@
     <Compile Include="Harmony\KSCPauseMenu_QuickLoad.cs" />
     <Compile Include="Harmony\QuickSaveLoad_QuickLoad.cs" />
     <Compile Include="Harmony\ProtoCrewMember_Die.cs" />
+    <Compile Include="Harmony\ProtoCrewMember_SetTimeForRespawn.cs" />
     <Compile Include="Harmony\ShipConstruction_FindVesselsLandedAt.cs" />
     <Compile Include="Harmony\SpaceTracking_FlyVessel.cs" />
     <Compile Include="Harmony\SpaceTracking_SetVessel.cs" />
@@ -241,6 +243,7 @@
     <Compile Include="Harmony\DefaultDateTimeFormatter_ClampDateInputs.cs" />
     <Compile Include="Harmony\TimeWarp_setMode.cs" />
     <Compile Include="Harmony\TimeWarp_setRate.cs" />
+    <Compile Include="Harmony\TimeWarp_WarpTo.cs" />
     <Compile Include="Harmony\TrackingStationWidget_Update.cs" />
     <Compile Include="Harmony\ModuleWheelDamage_FixedUpdate.cs" />
     <Compile Include="Harmony\VesselLabels_ProcessLabel.cs" />

@@ -13,11 +13,12 @@ namespace Server.System.Scenario
         /// </summary>
         public static void WriteStrategyDataToFile(StrategyInfo strategy)
         {
-            _ = Task.Run(() =>
+            _ = RunTrackedAsync(() =>
             {
                 try
                 {
-                    lock (Semaphore.GetOrAdd("StrategySystem", new object()))
+                    var updated = false;
+                    lock (GetScenarioLock("StrategySystem"))
                     {
                         if (!ScenarioStoreSystem.CurrentScenarios.TryGetValue("StrategySystem", out var scenario)) return;
 
@@ -41,14 +42,18 @@ namespace Server.System.Scenario
                             {
                                 strategiesNode.AddNode(receivedNode);
                             }
+                            updated = true;
                         }
                     }
+
+                    if (updated)
+                        BackupSystem.MarkDirty();
                 }
                 catch (Exception e)
                 {
                     LunaLog.Error($"Error updating strategy scenario data: {e}");
                 }
-            });
+            }, "WriteStrategyDataToFile");
         }
     }
 }

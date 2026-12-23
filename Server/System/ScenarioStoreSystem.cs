@@ -1,7 +1,9 @@
-﻿using LunaConfigNode;
+using LunaConfigNode;
 using LunaConfigNode.CfgNode;
+using Server.Log;
 using Server.Settings.Structures;
 using Server.System.Scenario;
+using System;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
@@ -28,10 +30,13 @@ namespace Server.System
         /// </summary>
         public static string GetScenarioInConfigNodeFormat(string scenarioName)
         {
-            if (!CurrentScenarios.TryGetValue(scenarioName, out var scenario))
-                return null;
+            lock (ScenarioDataUpdater.GetScenarioLock(scenarioName))
+            {
+                if (!CurrentScenarios.TryGetValue(scenarioName, out var scenario))
+                    return null;
 
-            return scenario.ToString();
+                return scenario.ToString();
+            }
         }
 
         /// <summary>
@@ -42,13 +47,23 @@ namespace Server.System
             ChangeExistingScenarioFormats();
             lock (BackupLock)
             {
-                foreach (var file in Directory.GetFiles(ScenarioSystem.ScenariosPath).Where(f => Path.GetExtension(f) == ScenarioSystem.ScenarioFileFormat))
+                if (Directory.Exists(ScenarioSystem.ScenariosPath))
                 {
-                    var raw = File.ReadAllText(file).Trim();
-                    if (raw.StartsWith("{") && raw.EndsWith("}"))
-                        raw = raw.Substring(1, raw.Length - 2);
+                    foreach (var file in Directory.GetFiles(ScenarioSystem.ScenariosPath).Where(f => string.Equals(Path.GetExtension(f), ScenarioSystem.ScenarioFileFormat, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        try
+                        {
+                            var raw = File.ReadAllText(file).Trim();
+                            if (raw.StartsWith("{") && raw.EndsWith("}"))
+                                raw = raw.Substring(1, raw.Length - 2);
 
-                    CurrentScenarios.TryAdd(Path.GetFileNameWithoutExtension(file), new ConfigNode(raw) { Name = Path.GetFileNameWithoutExtension(file) });
+                            CurrentScenarios.TryAdd(Path.GetFileNameWithoutExtension(file), new ConfigNode(raw) { Name = Path.GetFileNameWithoutExtension(file) });
+                        }
+                        catch (Exception e)
+                        {
+                            LunaLog.Error($"Error loading scenario file '{file}': {e}");
+                        }
+                    }
                 }
 
                 // Repair any ContractSystem scenario produced by older LMP builds so
@@ -82,13 +97,23 @@ namespace Server.System
         /// </summary>
         public static void ChangeExistingScenarioFormats()
         {
+            if (!Directory.Exists(ScenarioSystem.ScenariosPath))
+                return;
+
             lock (BackupLock)
             {
-                foreach (var file in Directory.GetFiles(ScenarioSystem.ScenariosPath).Where(f => Path.GetExtension(f) == ".xml"))
+                foreach (var file in Directory.GetFiles(ScenarioSystem.ScenariosPath).Where(f => string.Equals(Path.GetExtension(f), ".xml", StringComparison.OrdinalIgnoreCase)))
                 {
-                    var vesselAsCfgNode = XmlConverter.ConvertToConfigNode(FileHandler.ReadFileText(file));
-                    FileHandler.WriteToFile(file.Replace(".xml", ".txt"), vesselAsCfgNode);
-                    FileHandler.FileDelete(file);
+                    try
+                    {
+                        var vesselAsCfgNode = XmlConverter.ConvertToConfigNode(FileHandler.ReadFileText(file));
+                        FileHandler.WriteToFile(file.Replace(".xml", ".txt"), vesselAsCfgNode);
+                        FileHandler.FileDelete(file);
+                    }
+                    catch (Exception e)
+                    {
+                        LunaLog.Error($"Error converting scenario file '{file}': {e}");
+                    }
                 }
             }
         }
@@ -98,12 +123,28 @@ namespace Server.System
         /// </summary>
         public static void BackupScenarios()
         {
-            lock (BackupLock)
+            var scenarios = CurrentScenarios.ToArray();
+            foreach (var scenario in scenarios)
             {
-                var scenariosInXml = CurrentScenarios.ToArray();
-                foreach (var scenario in scenariosInXml)
+                try
                 {
-                    FileHandler.WriteToFile(Path.Combine(ScenarioSystem.ScenariosPath, $"{scenario.Key}{ScenarioSystem.ScenarioFileFormat}"), scenario.Value.ToString());
+                    string serialized;
+                    lock (ScenarioDataUpdater.GetScenarioLock(scenario.Key))
+                    {
+                        if (!CurrentScenarios.TryGetValue(scenario.Key, out var current) || !ReferenceEquals(current, scenario.Value))
+                            continue;
+
+                        serialized = current.ToString();
+                    }
+
+                    lock (BackupLock)
+                    {
+                        FileHandler.WriteToFile(Path.Combine(ScenarioSystem.ScenariosPath, $"{scenario.Key}{ScenarioSystem.ScenarioFileFormat}"), serialized);
+                    }
+                }
+                catch (Exception e)
+                {
+                    LunaLog.Error($"Error backing up scenario '{scenario.Key}': {e}");
                 }
             }
         }

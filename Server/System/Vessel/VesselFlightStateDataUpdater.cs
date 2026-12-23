@@ -1,4 +1,4 @@
-﻿using LmpCommon.Message.Data.Vessel;
+using LmpCommon.Message.Data.Vessel;
 using System;
 using System.Collections.Concurrent;
 using System.Globalization;
@@ -36,11 +36,12 @@ namespace Server.System.Vessel
             {
                 LastFlightStateUpdateDictionary.AddOrUpdate(msgData.VesselId, DateTime.Now, (key, existingVal) => DateTime.Now);
 
-                _ = Task.Run(() =>
+                _ = RunTrackedAsync(() =>
                 {
-                    lock (Semaphore.GetOrAdd(msgData.VesselId, new object()))
+                    lock (GetVesselLock(msgData.VesselId))
                     {
                         if (!VesselStoreSystem.CurrentVessels.TryGetValue(msgData.VesselId, out var vessel)) return;
+                        if (vessel.CtrlState == null) return;
 
                         vessel.CtrlState.UpdateValue("pitch", msgData.Pitch.ToString(CultureInfo.InvariantCulture));
                         vessel.CtrlState.UpdateValue("yaw", msgData.Yaw.ToString(CultureInfo.InvariantCulture));
@@ -50,7 +51,9 @@ namespace Server.System.Vessel
                         vessel.CtrlState.UpdateValue("trimRoll", msgData.RollTrim.ToString(CultureInfo.InvariantCulture));
                         vessel.CtrlState.UpdateValue("mainThrottle", msgData.MainThrottle.ToString(CultureInfo.InvariantCulture));
                     }
-                });
+
+                    BackupSystem.MarkDirty();
+                }, $"VesselFlightStateDataUpdater({msgData.VesselId})");
             }
         }
     }

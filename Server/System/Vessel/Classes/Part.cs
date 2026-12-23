@@ -1,4 +1,4 @@
-﻿using LunaConfigNode;
+using LunaConfigNode;
 using LunaConfigNode.CfgNode;
 using System.Linq;
 using System.Text;
@@ -19,8 +19,8 @@ namespace Server.System.Vessel.Classes
         public Part(ConfigNode cfgNode)
         {
             Fields = new MixedCollection<string, string>(cfgNode.GetAllValues());
-            Modules = new MixedCollection<string, ConfigNode>(cfgNode.GetNodes("MODULE").Select(m => new CfgNodeValue<string, ConfigNode>(m.Value.GetValue("name").Value, m.Value)));
-            Resources = new MixedCollection<string, ConfigNode>(cfgNode.GetNodes("RESOURCE").Select(m => new CfgNodeValue<string, ConfigNode>(m.Value.GetValue("name").Value, m.Value)));
+            Modules = new MixedCollection<string, ConfigNode>(cfgNode.GetNodes("MODULE").Select(m => new CfgNodeValue<string, ConfigNode>(m.Value.GetValue("name")?.Value ?? string.Empty, m.Value)));
+            Resources = new MixedCollection<string, ConfigNode>(cfgNode.GetNodes("RESOURCE").Select(m => new CfgNodeValue<string, ConfigNode>(m.Value.GetValue("name")?.Value ?? string.Empty, m.Value)));
 
             Events = cfgNode.GetNode("EVENTS")?.Value;
             Actions = cfgNode.GetNode("ACTIONS")?.Value;
@@ -31,7 +31,7 @@ namespace Server.System.Vessel.Classes
 
         public ConfigNode GetSingleModule(string moduleName)
         {
-            return Modules.GetSingle(moduleName).Value;
+            return Modules.GetSingle(moduleName)?.Value;
         }
 
         public override string ToString()

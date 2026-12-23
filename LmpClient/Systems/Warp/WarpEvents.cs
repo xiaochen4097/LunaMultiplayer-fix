@@ -1,4 +1,4 @@
-﻿using LmpClient.Base;
+using LmpClient.Base;
 using LmpClient.VesselUtilities;
 using UnityEngine;
 using LmpClient.Systems.SettingsSys;
@@ -16,7 +16,11 @@ namespace LmpClient.Systems.Warp
             if (TimeWarp.CurrentRateIndex > 0)
             {
                 if (!System.WarpValidation() || VesselCommon.IsSpectating)
+                {
+                    TimeWarp.fetch?.CancelAutoWarp();
                     TimeWarp.SetRate(0, true);
+                    return;
+                }
 
                 if (System.CurrentSubspace != -1)
                 {

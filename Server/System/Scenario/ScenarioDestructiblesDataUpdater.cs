@@ -10,16 +10,20 @@ namespace Server.System.Scenario
         /// </summary>
         public static void WriteRepairedDestroyedDataToFile(string facilityId, bool intact)
         {
-            _ = Task.Run(() =>
+            _ = RunTrackedAsync(() =>
             {
-                lock (Semaphore.GetOrAdd("ScenarioDestructibles", new object()))
+                lock (GetScenarioLock("ScenarioDestructibles"))
                 {
                     if (!ScenarioStoreSystem.CurrentScenarios.TryGetValue("ScenarioDestructibles", out var scenario)) return;
 
-                    var facilityNode = scenario.GetNode(facilityId).Value;
-                    facilityNode?.UpdateValue("intact", intact.ToString(CultureInfo.InvariantCulture));
+                    var facilityNode = scenario.GetNode(facilityId)?.Value;
+                    if (facilityNode == null) return;
+
+                    facilityNode.UpdateValue("intact", intact.ToString(CultureInfo.InvariantCulture));
                 }
-            });
+
+                BackupSystem.MarkDirty();
+            }, "WriteRepairedDestroyedDataToFile");
         }
     }
 }

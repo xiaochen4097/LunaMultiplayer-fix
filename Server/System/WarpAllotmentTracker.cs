@@ -63,7 +63,7 @@ namespace Server.System
         private const long HoursPerLegacyDay = 24L;
         private const long HoursPerLegacyMonth = 30L * HoursPerLegacyDay; // 720
 
-        private static string AllotmentFile { get; } = Path.Combine(ServerContext.UniverseDirectory, "WarpAllotments.txt");
+        private static string AllotmentFile => Path.Combine(ServerContext.UniverseDirectory, "WarpAllotments.txt");
 
         /// <summary>
         /// Matches a well-formed allotment line in either the current Kerbin format

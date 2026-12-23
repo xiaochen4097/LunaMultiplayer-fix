@@ -1,4 +1,4 @@
-﻿using LmpCommon;
+using LmpCommon;
 using LmpUpdater.Github;
 using Server.Context;
 using Server.Log;
@@ -18,7 +18,14 @@ namespace Server.Utilities
                 LatestVersion = GithubUpdateChecker.GetLatestVersion();
 
                 //Sleep for 30 minutes...
-                await Task.Delay(30 * 60 * 1000);
+                try
+                {
+                    await Task.Delay(30 * 60 * 1000, MainServer.CancellationTokenSrc.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
             }
         }
 
@@ -29,7 +36,14 @@ namespace Server.Utilities
                 // LatestVersion is invalid, skip the warning message and wait a few minutes first
                 if (LatestVersion == null)
                 {
-                    await Task.Delay(TimeSpan.FromMinutes(5));
+                    try
+                    {
+                        await Task.Delay(TimeSpan.FromMinutes(5), MainServer.CancellationTokenSrc.Token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
                     continue;
                 }
 
@@ -52,7 +66,14 @@ namespace Server.Utilities
                     }
                 }
 
-                await Task.Delay(delay);
+                try
+                {
+                    await Task.Delay(delay, MainServer.CancellationTokenSrc.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
             }
         }
     }

@@ -1,4 +1,4 @@
-﻿using LmpCommon.Message.Data.Vessel;
+using LmpCommon.Message.Data.Vessel;
 using LmpCommon.Message.Server;
 using Server.Command.Command.Base;
 using Server.Context;
@@ -6,6 +6,7 @@ using Server.Log;
 using Server.Server;
 using Server.Settings.Structures;
 using Server.System;
+using Server.System.Vessel.Classes;
 using System;
 
 namespace Server.Command.Command
@@ -32,6 +33,21 @@ namespace Server.Command.Command
             return true;
         }
 
+        internal static bool ShouldNukeVessel(Vessel vessel)
+        {
+            var landed = vessel?.Fields.GetSingle("landed")?.Value;
+            if (!string.Equals(landed, "true", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            var landedAt = vessel.Fields.GetSingle("landedAt")?.Value;
+            if (string.IsNullOrEmpty(landedAt))
+                return false;
+
+            return landedAt.IndexOf("ksc", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   landedAt.IndexOf("runway", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   landedAt.IndexOf("launchpad", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         private static void RunNuke()
         {
             var removalCount = 0;
@@ -39,18 +55,18 @@ namespace Server.Command.Command
             var vesselList = VesselStoreSystem.CurrentVessels.ToArray();
             foreach (var vesselKeyVal in vesselList)
             {
-                if (vesselKeyVal.Value.Fields.GetSingle("landed").Value.ToLower() == "true" &&
-                    vesselKeyVal.Value.Fields.GetSingle("landedAt").Value.ToLower().Contains("ksc") ||
-                    vesselKeyVal.Value.Fields.GetSingle("landedAt").Value.ToLower().Contains("runway") ||
-                    vesselKeyVal.Value.Fields.GetSingle("landedAt").Value.ToLower().Contains("launchpad"))
+                if (ShouldNukeVessel(vesselKeyVal.Value))
                 {
                     LunaLog.Normal($"Removing vessel: {vesselKeyVal.Key} from KSC");
 
+                    VesselContext.RemovedVessels.TryAdd(vesselKeyVal.Key, 0);
                     VesselStoreSystem.RemoveVessel(vesselKeyVal.Key);
 
                     //Send a vessel remove message
                     var msgData = ServerContext.ServerMessageFactory.CreateNewMessageData<VesselRemoveMsgData>();
                     msgData.VesselId = vesselKeyVal.Key;
+                    msgData.AddToKillList = true;
+                    msgData.Reason = "Nuked at KSC";
 
                     MessageQueuer.SendToAllClients<VesselSrvMsg>(msgData);
 

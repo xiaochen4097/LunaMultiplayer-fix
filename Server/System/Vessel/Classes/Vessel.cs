@@ -1,4 +1,4 @@
-﻿using LunaConfigNode;
+using LunaConfigNode;
 using LunaConfigNode.CfgNode;
 using System;
 using System.Linq;
@@ -20,26 +20,45 @@ namespace Server.System.Vessel.Classes
         public readonly ConfigNode CtrlState;
         public readonly ConfigNode VesselModules;
 
+        private static ConfigNode ParseVesselConfigNode(string vesselText)
+        {
+            var trimmed = (vesselText ?? string.Empty).Trim();
+            if (trimmed.StartsWith("{") && trimmed.EndsWith("}"))
+                trimmed = trimmed.Substring(1, trimmed.Length - 2);
+
+            return new ConfigNode(trimmed);
+        }
+
         public Vessel(ConfigNode cfgNode)
         {
             Fields = new MixedCollection<string, string>(cfgNode.GetAllValues());
-            Parts = new MixedCollection<uint, Part>(cfgNode.GetNodes("PART").Select(n => new CfgNodeValue<uint, Part>(uint.Parse(n.Value.GetValues("uid")[0].Value), new Part(n.Value))));
-            Orbit = new MixedCollection<string, string>(cfgNode.GetNodes("ORBIT").First().Value.GetAllValues().Select(n => new CfgNodeValue<string, string>(n.Key, n.Value)));
-            ActionGroups = new MixedCollection<string, string>(cfgNode.GetNodes("ACTIONGROUPS").First().Value.GetAllValues().Select(n => new CfgNodeValue<string, string>(n.Key, n.Value)));
+            Parts = new MixedCollection<uint, Part>(cfgNode.GetNodes("PART").Select(n =>
+            {
+                uint.TryParse(n.Value.GetValues("uid").FirstOrDefault()?.Value, out var uid);
+                return new CfgNodeValue<uint, Part>(uid, new Part(n.Value));
+            }));
+            var orbitNode = cfgNode.GetNodes("ORBIT").FirstOrDefault()?.Value;
+            if (orbitNode == null)
+                throw new FormatException("Vessel config node is missing required ORBIT sub-node.");
+            Orbit = new MixedCollection<string, string>(orbitNode.GetAllValues().Select(n => new CfgNodeValue<string, string>(n.Key, n.Value)));
+            var actionGroupsNode = cfgNode.GetNodes("ACTIONGROUPS").FirstOrDefault()?.Value;
+            ActionGroups = actionGroupsNode != null
+                ? new MixedCollection<string, string>(actionGroupsNode.GetAllValues().Select(n => new CfgNodeValue<string, string>(n.Key, n.Value)))
+                : new MixedCollection<string, string>(Enumerable.Empty<CfgNodeValue<string, string>>());
 
-            Discovery = cfgNode.GetNodes("DISCOVERY").First().Value;
-            FlightPlan = cfgNode.GetNodes("FLIGHTPLAN").First().Value;
+            Discovery = cfgNode.GetNodes("DISCOVERY").FirstOrDefault()?.Value;
+            FlightPlan = cfgNode.GetNodes("FLIGHTPLAN").FirstOrDefault()?.Value;
             Target = cfgNode.GetNodes("TARGET").FirstOrDefault()?.Value;
             Waypoint = cfgNode.GetNodes("WAYPOINT").FirstOrDefault()?.Value;
-            CtrlState = cfgNode.GetNodes("CTRLSTATE").First().Value;
-            VesselModules = cfgNode.GetNodes("VESSELMODULES").First().Value;
+            CtrlState = cfgNode.GetNodes("CTRLSTATE").FirstOrDefault()?.Value;
+            VesselModules = cfgNode.GetNodes("VESSELMODULES").FirstOrDefault()?.Value;
         }
 
-        public Vessel(string vesselText) : this(new ConfigNode(vesselText)) { }
+        public Vessel(string vesselText) : this(ParseVesselConfigNode(vesselText)) { }
 
         public Part GetPart(uint partFlightId)
         {
-            return Parts.GetSingle(partFlightId).Value;
+            return Parts.GetSingle(partFlightId)?.Value;
         }
 
         public string GetOrbitingBodyName()
@@ -79,12 +98,12 @@ namespace Server.System.Vessel.Classes
             CfgNodeWriter.FinishNode(0, builder);
             builder.AppendLine();
 
-            builder.AppendLine(CfgNodeWriter.WriteConfigNode(Discovery));
-            builder.AppendLine(CfgNodeWriter.WriteConfigNode(FlightPlan));
+            if (Discovery != null) builder.AppendLine(CfgNodeWriter.WriteConfigNode(Discovery));
+            if (FlightPlan != null) builder.AppendLine(CfgNodeWriter.WriteConfigNode(FlightPlan));
             if (Target != null) builder.AppendLine(CfgNodeWriter.WriteConfigNode(Target));
             if (Waypoint != null) builder.AppendLine(CfgNodeWriter.WriteConfigNode(Waypoint));
-            builder.AppendLine(CfgNodeWriter.WriteConfigNode(CtrlState));
-            builder.AppendLine(CfgNodeWriter.WriteConfigNode(VesselModules));
+            if (CtrlState != null) builder.AppendLine(CfgNodeWriter.WriteConfigNode(CtrlState));
+            if (VesselModules != null) builder.AppendLine(CfgNodeWriter.WriteConfigNode(VesselModules));
 
             return builder.ToString().TrimEnd();
         }

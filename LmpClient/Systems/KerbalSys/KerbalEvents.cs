@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using LmpClient.Base;
 using LmpClient.Localization;
 using LmpClient.Systems.Lock;
@@ -120,9 +120,20 @@ namespace LmpClient.Systems.KerbalSys
 
             //Force setting the kerbals as missing as we don't have their kerbal lock
             var kerbals = terminatedVessel.GetVesselCrew();
+            var missingCrewsRespawn = HighLogic.CurrentGame?.Parameters?.Difficulty?.MissingCrewsRespawn ?? true;
             foreach (var kerbal in kerbals)
             {
-                KerbalSystem.Singleton.SetKerbalStatusWithoutTriggeringEvent(kerbal, ProtoCrewMember.RosterStatus.Missing);
+                if (kerbal == null) continue;
+
+                if (missingCrewsRespawn)
+                {
+                    kerbal.StartRespawnPeriod();
+                }
+                else
+                {
+                    KerbalSystem.Singleton.SetKerbalStatusWithoutTriggeringEvent(kerbal, ProtoCrewMember.RosterStatus.Dead);
+                }
+
                 System.MessageSender.SendKerbal(kerbal);
                 LockSystem.Singleton.ReleaseKerbalLock(kerbal.name, 1);
             }

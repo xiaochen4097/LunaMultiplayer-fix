@@ -1,4 +1,4 @@
-﻿using LmpClient.Systems.CraftLibrary;
+using LmpClient.Systems.CraftLibrary;
 using LmpClient.Systems.SettingsSys;
 using System;
 using System.Linq;
@@ -110,20 +110,17 @@ namespace LmpClient.Windows.CraftLibrary
             GUILayout.BeginHorizontal();
             GUILayout.Label(craftBasicEntry.CraftName);
 
+            if (GUILayout.Button(SaveIcon, GUILayout.Width(35)))
+            {
+                System.RequestCraft(craftBasicEntry);
+                _selectedFolder = null;
+            }
+
             if (craftBasicEntry.FolderName == SettingsSystem.CurrentSettings.PlayerName)
             {
                 if (GUILayout.Button(DeleteIcon, GUILayout.Width(35)))
                 {
                     System.MessageSender.SendDeleteCraftMsg(craftBasicEntry);
-                    _selectedFolder = null;
-                }
-            }
-            else
-            {
-                if (GUILayout.Button(SaveIcon, GUILayout.Width(35)))
-                {
-                    if (System.CraftDownloaded.TryGetValue(_selectedFolder, out var downloadedCraft) && !downloadedCraft.ContainsKey(craftBasicEntry.CraftName))
-                        System.RequestCraft(craftBasicEntry);
                     _selectedFolder = null;
                 }
             }

@@ -1,11 +1,9 @@
-﻿using LmpCommon.Message.Data.ShareProgress;
+using LmpCommon.Message.Data.ShareProgress;
 using LunaConfigNode.CfgNode;
 using Server.Log;
 using System;
 using System.Collections.Generic;
 using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
 
 namespace Server.System.Scenario
 {
@@ -35,11 +33,11 @@ namespace Server.System.Scenario
         /// </summary>
         public static void WriteContractDataToFile(ShareProgressContractsMsgData contractsMsg)
         {
-            ObserveBackgroundTask(Task.Run(() =>
+            _ = RunTrackedAsync(() =>
             {
                 try
                 {
-                    lock (Semaphore.GetOrAdd("ContractSystem", new object()))
+                    lock (GetScenarioLock("ContractSystem"))
                     {
                         if (!ScenarioStoreSystem.CurrentScenarios.TryGetValue("ContractSystem", out var scenario)) return;
 
@@ -76,23 +74,14 @@ namespace Server.System.Scenario
 
                         RebuildContractsParent(contractsParent, nonContractChildren, survivors);
                     }
+
+                    BackupSystem.MarkDirty();
                 }
                 catch (Exception e)
                 {
                     LunaLog.Error($"Error updating contract scenario data: {e}");
                 }
-            }));
-        }
-
-        private static void ObserveBackgroundTask(Task task)
-        {
-            if (task == null) return;
-
-            var ignored = task.ContinueWith(
-                t => LunaLog.Error($"Background contract update task failed: {t.Exception}"),
-                CancellationToken.None,
-                TaskContinuationOptions.OnlyOnFaulted,
-                TaskScheduler.Default);
+            }, "WriteContractDataToFile");
         }
 
         /// <summary>

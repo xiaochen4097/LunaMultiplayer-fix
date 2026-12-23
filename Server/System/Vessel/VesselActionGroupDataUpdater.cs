@@ -1,4 +1,4 @@
-﻿using LmpCommon.Message.Data.Vessel;
+using LmpCommon.Message.Data.Vessel;
 using System.Globalization;
 using System.Threading.Tasks;
 
@@ -21,15 +21,17 @@ namespace Server.System.Vessel
             if (VesselContext.RemovedVessels.ContainsKey(msgData.VesselId)) return;
 
             //Sync part changes ALWAYS and ignore the rate they arrive
-            _ = Task.Run(() =>
+            _ = RunTrackedAsync(() =>
             {
-                lock (Semaphore.GetOrAdd(msgData.VesselId, new object()))
+                lock (GetVesselLock(msgData.VesselId))
                 {
                     if (!VesselStoreSystem.CurrentVessels.TryGetValue(msgData.VesselId, out var vessel)) return;
 
                     vessel.ActionGroups.Update(msgData.ActionGroupString, msgData.Value.ToString(CultureInfo.InvariantCulture));
                 }
-            });
+
+                BackupSystem.MarkDirty();
+            }, $"VesselActionGroupDataUpdater({msgData.VesselId})");
         }
     }
 }

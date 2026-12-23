@@ -1,5 +1,6 @@
 using Expansions;
 using LmpClient.Network;
+using LmpClient.Systems.Scenario;
 using LmpClient.Systems.SettingsSys;
 using LmpCommon;
 using System;
@@ -256,7 +257,7 @@ namespace LmpClient.Diagnostics
                     var moduleType = module.GetType();
                     sb.AppendLine($"  [{index++}] {moduleType.Name} " +
                                   $"(type: {moduleType.FullName}, assembly: {AssemblyNameOf(moduleType)}, " +
-                                  $"ignoredForSend: {IgnoredScenarios.IgnoreSend.Contains(moduleType.Name)})");
+                                  $"ignoredForSend: {ScenarioSystem.IsScenarioIgnoredForSend(moduleType.Name)})");
                 }
 
                 if (index == 0)

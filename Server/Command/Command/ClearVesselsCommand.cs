@@ -1,4 +1,4 @@
-﻿using LmpCommon.Message.Data.Vessel;
+using LmpCommon.Message.Data.Vessel;
 using LmpCommon.Message.Server;
 using Server.Command.Command.Base;
 using Server.Command.Common;
@@ -73,10 +73,13 @@ namespace Server.Command.Command
             {
                 LunaLog.Normal($"Removing vessel: {vesselKeyVal.Key}");
 
+                VesselContext.RemovedVessels.TryAdd(vesselKeyVal.Key, 0);
                 VesselStoreSystem.RemoveVessel(vesselKeyVal.Key);
 
                 var msgData = ServerContext.ServerMessageFactory.CreateNewMessageData<VesselRemoveMsgData>();
                 msgData.VesselId = vesselKeyVal.Key;
+                msgData.AddToKillList = true;
+                msgData.Reason = "ClearVessels";
                 MessageQueuer.SendToAllClients<VesselSrvMsg>(msgData);
 
                 removalCount++;
@@ -93,10 +96,10 @@ namespace Server.Command.Command
             if (!string.IsNullOrEmpty(vesselType) && !string.IsNullOrEmpty(vesselSituation) && !string.IsNullOrEmpty(vesselSplashed)
                 && !string.IsNullOrEmpty(vesselName))
             {
-                var currentVesselType = vessel.Fields.GetSingle("type").Value;
-                var currentVesselSituation = vessel.Fields.GetSingle("sit").Value;
-                var currentVesselSplashed = vessel.Fields.GetSingle("splashed").Value;
-                var currentVesselName = vessel.Fields.GetSingle("name").Value;
+                var currentVesselType = vessel?.Fields.GetSingle("type")?.Value ?? string.Empty;
+                var currentVesselSituation = vessel?.Fields.GetSingle("sit")?.Value ?? string.Empty;
+                var currentVesselSplashed = vessel?.Fields.GetSingle("splashed")?.Value ?? string.Empty;
+                var currentVesselName = vessel?.Fields.GetSingle("name")?.Value ?? string.Empty;
 
                 var isVesselType = vesselType == "*" || string.Equals(currentVesselType, vesselType, StringComparison.CurrentCultureIgnoreCase);
                 var isVesselSituation = vesselSituation == "*" || string.Equals(currentVesselSituation, vesselSituation, StringComparison.CurrentCultureIgnoreCase);

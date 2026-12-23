@@ -1,4 +1,4 @@
-﻿using Microsoft.VisualStudio.Threading;
+using Microsoft.VisualStudio.Threading;
 using Mono.Nat;
 using Server.Context;
 using Server.Events;
@@ -110,7 +110,14 @@ namespace Server.Upnp
                 {
                     await OpenLmpPortAsync(false);
                     await OpenWebPortAsync(false);
-                    await Task.Delay((int)TimeSpan.FromSeconds(60).TotalMilliseconds);
+                    try
+                    {
+                        await Task.Delay((int)TimeSpan.FromSeconds(60).TotalMilliseconds, MainServer.CancellationTokenSrc.Token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
                 }
             }
         }

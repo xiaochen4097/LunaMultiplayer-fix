@@ -70,4 +70,4 @@ EXPOSE 8800/udp 8900/tcp
 VOLUME "/LMPServer/Config" "/LMPServer/Plugins" "/LMPServer/Universe" "/LMPServer/logs"
 STOPSIGNAL SIGINT
 WORKDIR /LMPServer
-CMD ./Server
+CMD ["./Server"]

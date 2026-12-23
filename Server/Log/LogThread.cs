@@ -1,5 +1,6 @@
-﻿using LmpCommon.Time;
+using LmpCommon.Time;
 using Server.Context;
+using System;
 using System.IO;
 using System.Threading.Tasks;
 
@@ -33,7 +34,14 @@ namespace Server.Log
                     }
                 }
 
-                await Task.Delay(250);
+                try
+                {
+                    await Task.Delay(250, MainServer.CancellationTokenSrc.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
             }
         }
     }

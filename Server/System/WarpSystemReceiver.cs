@@ -1,4 +1,4 @@
-﻿using LmpCommon.Message.Data.Warp;
+using LmpCommon.Message.Data.Warp;
 using LmpCommon.Message.Server;
 using Server.Client;
 using Server.Context;
@@ -54,8 +54,17 @@ namespace Server.System
             {
                 if (newSubspace < 0)
                     LunaLog.Debug($"{client.PlayerName} is warping");
-                else if (WarpContext.Subspaces[newSubspace].Creator != client.PlayerName)
-                    LunaLog.Debug($"{client.PlayerName} synced with subspace '{message.Subspace}' created by {WarpContext.Subspaces[newSubspace].Creator}");
+                else
+                {
+                    if (!WarpContext.Subspaces.TryGetValue(newSubspace, out var targetSubspace))
+                    {
+                        LunaLog.Warning($"{client.PlayerName} requested unknown subspace '{newSubspace}'; ignoring");
+                        return;
+                    }
+
+                    if (targetSubspace.Creator != client.PlayerName)
+                        LunaLog.Debug($"{client.PlayerName} synced with subspace '{message.Subspace}' created by {targetSubspace.Creator}");
+                }
 
                 var msgData = ServerContext.ServerMessageFactory.CreateNewMessageData<WarpChangeSubspaceMsgData>();
                 msgData.PlayerName = client.PlayerName;

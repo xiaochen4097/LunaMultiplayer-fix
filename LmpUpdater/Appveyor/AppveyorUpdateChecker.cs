@@ -1,27 +1,31 @@
-﻿using LmpGlobal;
+using LmpGlobal;
 using LmpUpdater.Appveyor.Contracts;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
-using System.Net;
+using System.Net.Http;
 
 namespace LmpUpdater.Appveyor
 {
     public class AppveyorUpdateChecker
     {
+        private static readonly HttpClient Client = CreateHttpClient();
+
+        private static HttpClient CreateHttpClient()
+        {
+            var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            client.DefaultRequestHeaders.Add("User-Agent", "LunaMultiplayer-Updater");
+            return client;
+        }
+
         public static RootObject LatestBuild
         {
             get
             {
                 try
                 {
-                    using (var wc = new WebClient())
-                    {
-                        wc.Headers.Add("user-agent", "Mozilla/4.0 (compatible; MSIE 6.0; Windows NT 5.2; .NET CLR 1.0.3705;)");
-
-                        var json = wc.DownloadString(RepoConstants.AppveyorUrl);
-                        return JsonConvert.DeserializeObject<RootObject>(JObject.Parse(json).ToString());
-                    }
+                    var json = Client.GetStringAsync(RepoConstants.AppveyorUrl).GetAwaiter().GetResult();
+                    return JsonConvert.DeserializeObject<RootObject>(JObject.Parse(json).ToString());
                 }
                 catch (Exception)
                 {

@@ -1,4 +1,4 @@
-﻿using LmpClient.Base;
+using LmpClient.Base;
 using LmpClient.Events;
 using LmpClient.Localization;
 using LmpClient.Systems.Lock;
@@ -108,7 +108,7 @@ namespace LmpClient.Systems.VesselRemoveSys
 
             //We consider this vessel removed but we let KSP do the remove of the vessel
             System.RemovedVessels.TryAdd(terminatedVessel.vesselID, DateTime.Now);
-            RemoveEvent.onLmpRecoveredVessel.Fire(terminatedVessel);
+            RemoveEvent.onLmpTerminatedVessel.Fire(terminatedVessel);
 
             VesselCommon.RemoveVesselFromSystems(terminatedVessel.vesselID);
         }

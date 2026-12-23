@@ -1,4 +1,5 @@
-﻿using Contracts;
+using Contracts;
+using Contracts.Templates;
 using LmpClient.Base;
 using LmpClient.Base.Interface;
 using LmpClient.Extensions;
@@ -68,6 +69,8 @@ namespace LmpClient.Systems.ShareContracts
                     failedCount++;
                     continue;
                 }
+
+                ShareContractsSystem.SyncGameLaunchIdFromContract(incomingContract);
 
                 LunaLog.Log($"[ShareContracts]: Contract - GUID: {incomingContract.ContractGuid} | Title: {incomingContract.Title} | Type: {incomingContract.GetType().Name} | State: {incomingContract.ContractState}");
 
@@ -179,30 +182,46 @@ namespace LmpClient.Systems.ShareContracts
         {
             if (ContractSystem.Instance.Contracts[contractIndex].ContractState != incomingContract.ContractState)
             {
-                //Do the same action on the contract that the incoming contract has already done.
-                switch (incomingContract.ContractState)
+                if (incomingContract.ContractState == Contract.State.Active &&
+                    (incomingContract is VesselRepairContract ||
+                     incomingContract is RoverConstructionContract ||
+                     incomingContract is OrbitalConstructionContract))
                 {
-                    case Contract.State.Active:
-                        ContractSystem.Instance.Contracts[contractIndex].Accept();
-                        break;
-                    case Contract.State.Cancelled:
-                        ContractSystem.Instance.Contracts[contractIndex].Cancel();
-                        break;
-                    case Contract.State.Completed:
-                        ContractSystem.Instance.Contracts[contractIndex].Complete();
-                        break;
-                    case Contract.State.Declined:
-                        ContractSystem.Instance.Contracts[contractIndex].Decline();
-                        break;
-                    case Contract.State.Failed:
-                        ContractSystem.Instance.Contracts[contractIndex].Fail();
-                        break;
-                    case Contract.State.Offered:
-                        ContractSystem.Instance.Contracts[contractIndex].Offer();
-                        break;
-                    case Contract.State.Withdrawn:
-                        ContractSystem.Instance.Contracts[contractIndex].Withdraw();
-                        break;
+                    // Do not call Accept() here: it would regenerate/lose the remote vessel and part IDs
+                    // already stored in the incoming contract. Replace the local instance instead.
+                    ContractSystem.Instance.Contracts[contractIndex].Unregister();
+                    ContractSystem.Instance.Contracts[contractIndex] = incomingContract;
+                    ContractSystem.Instance.Contracts[contractIndex].Register();
+                    ContractSystem.Instance.Contracts[contractIndex].OnStateChange.Fire(Contract.State.Active);
+                }
+                else
+                {
+                    //Do the same action on the contract that the incoming contract has already done.
+                    switch (incomingContract.ContractState)
+                    {
+                        case Contract.State.Active:
+                            ContractSystem.Instance.Contracts[contractIndex].Accept();
+                            ShareContractsSystem.CopyVesselSystemsLaunchIds(incomingContract, ContractSystem.Instance.Contracts[contractIndex]);
+                            break;
+                        case Contract.State.Cancelled:
+                            ContractSystem.Instance.Contracts[contractIndex].Cancel();
+                            break;
+                        case Contract.State.Completed:
+                            ContractSystem.Instance.Contracts[contractIndex].Complete();
+                            break;
+                        case Contract.State.Declined:
+                            ContractSystem.Instance.Contracts[contractIndex].Decline();
+                            break;
+                        case Contract.State.Failed:
+                            ContractSystem.Instance.Contracts[contractIndex].Fail();
+                            break;
+                        case Contract.State.Offered:
+                            ContractSystem.Instance.Contracts[contractIndex].Offer();
+                            break;
+                        case Contract.State.Withdrawn:
+                            ContractSystem.Instance.Contracts[contractIndex].Withdraw();
+                            break;
+                    }
                 }
             }
             else

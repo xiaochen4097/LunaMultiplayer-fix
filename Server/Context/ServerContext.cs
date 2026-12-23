@@ -1,8 +1,9 @@
-﻿using Lidgren.Network;
+using Lidgren.Network;
 using LmpCommon.Message;
 using Server.Client;
 using Server.Server;
 using Server.Settings.Structures;
+using Server.System;
 using System;
 using System.Collections.Concurrent;
 using System.ComponentModel;
@@ -50,6 +51,8 @@ namespace Server.Context
             ConfigDirectory = Path.Combine(DataDirectory, "Config");
             ModFilePath = Path.Combine(ConfigDirectory, "LMPModControl.xml");
             OldModFilePath = Path.Combine(DataDirectory, "LMPModControl.xml");
+            VesselStoreSystem.VesselsPath = Path.Combine(UniverseDirectory, "Vessels");
+            ScenarioSystem.ScenariosPath = Path.Combine(UniverseDirectory, "Scenarios");
         }
 
         // Configuration object

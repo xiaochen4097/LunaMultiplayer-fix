@@ -1,4 +1,4 @@
-﻿using LmpCommon.Message.Data.Vessel;
+using LmpCommon.Message.Data.Vessel;
 using LmpCommon.Message.Server;
 using Server.Command.Command.Base;
 using Server.Context;
@@ -39,15 +39,18 @@ namespace Server.Command.Command
             var vesselList = VesselStoreSystem.CurrentVessels.ToArray();
             foreach (var vesselKeyVal in vesselList)
             {
-                if (vesselKeyVal.Value.Fields.GetSingle("type").Value.ToLower() == "debris")
+                if (string.Equals(vesselKeyVal.Value.Fields.GetSingle("type")?.Value, "debris", StringComparison.OrdinalIgnoreCase))
                 {
                     LunaLog.Normal($"Removing debris vessel: {vesselKeyVal.Key}");
 
+                    VesselContext.RemovedVessels.TryAdd(vesselKeyVal.Key, 0);
                     VesselStoreSystem.RemoveVessel(vesselKeyVal.Key);
 
                     //Send a vessel remove message
                     var msgData = ServerContext.ServerMessageFactory.CreateNewMessageData<VesselRemoveMsgData>();
                     msgData.VesselId = vesselKeyVal.Key;
+                    msgData.AddToKillList = true;
+                    msgData.Reason = "Dekessler";
 
                     MessageQueuer.SendToAllClients<VesselSrvMsg>(msgData);
 

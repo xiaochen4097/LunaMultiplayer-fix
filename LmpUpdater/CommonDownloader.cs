@@ -1,11 +1,20 @@
-﻿using System;
+using System;
 using System.IO;
-using System.Net;
+using System.Net.Http;
 
 namespace LmpUpdater
 {
     public class CommonDownloader
     {
+        private static readonly HttpClient Client = CreateHttpClient();
+
+        private static HttpClient CreateHttpClient()
+        {
+            var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            client.DefaultRequestHeaders.Add("User-Agent", "LunaMultiplayer-Updater");
+            return client;
+        }
+
         public static bool DownloadZipFile(string url, string path)
         {
             if (string.IsNullOrEmpty(url) || string.IsNullOrEmpty(path) || !Directory.Exists(Path.GetDirectoryName(path)))
@@ -13,9 +22,14 @@ namespace LmpUpdater
 
             try
             {
-                using (var client = new WebClient())
+                using (var response = Client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult())
                 {
-                    client.DownloadFile(url, path);
+                    response.EnsureSuccessStatusCode();
+                    using (var stream = response.Content.ReadAsStreamAsync().GetAwaiter().GetResult())
+                    using (var fileStream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None))
+                    {
+                        stream.CopyTo(fileStream);
+                    }
                 }
             }
             catch (Exception)

@@ -1,9 +1,11 @@
-﻿using Lidgren.Network;
+using Lidgren.Network;
 using LmpCommon.Message;
 using LmpCommon.Message.Client;
 using LmpCommon.Message.Data.Chat;
 using LmpCommon.Message.Data.Kerbal;
+using LmpCommon.Message.Data.Settings;
 using LmpCommon.Message.Data.Vessel;
+using LmpCommon.Message.Server;
 using LmpCommon.Xml;
 using LmpCommonTest.Properties;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -129,6 +131,38 @@ namespace LmpCommonTest
             var serialized = LunaXmlSerializer.SerializeToXml(new XmlSerializationTestData { Value = "Test" });
 
             StringAssert.StartsWith(serialized, "<?xml version=\"1.0\" encoding=\"utf-8\"?>");
+        }
+
+        [TestMethod]
+        public void TestSerializeDeserializeSettingsReplyMsg()
+        {
+            foreach (var syncCustomWaypoints in new[] { true, false })
+            {
+                var msgData = Factory.CreateNewMessageData<SettingsReplyMsgData>();
+                msgData.ConsoleIdentifier = "Server";
+                msgData.SyncCustomWaypoints = syncCustomWaypoints;
+
+                var msg = Factory.CreateNew<SetingsSrvMsg>(msgData);
+
+                var expectedDataSize = msg.GetMessageSize();
+                var lidgrenMsgSend = Client.CreateMessage(expectedDataSize);
+                msg.Serialize(lidgrenMsgSend);
+                var realSize = lidgrenMsgSend.LengthBytes;
+
+                Assert.IsTrue(expectedDataSize >= realSize, $"Expected size {expectedDataSize} should be >= real size {realSize}");
+
+                var data = lidgrenMsgSend.ReadBytes(lidgrenMsgSend.LengthBytes);
+                var lidgrenMsgRecv = Client.CreateIncomingMessage(NetIncomingMessageType.Data, data);
+                lidgrenMsgRecv.LengthBytes = lidgrenMsgSend.LengthBytes;
+
+                msg.Recycle();
+
+                var msgDes = Factory.Deserialize(lidgrenMsgRecv, Environment.TickCount);
+                Assert.IsNotNull(msgDes);
+                var deserializedData = msgDes.Data as SettingsReplyMsgData;
+                Assert.IsNotNull(deserializedData);
+                Assert.AreEqual(syncCustomWaypoints, deserializedData.SyncCustomWaypoints);
+            }
         }
 
         public class XmlSerializationTestData

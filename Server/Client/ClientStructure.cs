@@ -1,4 +1,4 @@
-﻿using Lidgren.Network;
+using Lidgren.Network;
 using LmpCommon;
 using LmpCommon.Enums;
 using LmpCommon.Message.Interface;
@@ -28,7 +28,19 @@ namespace Server.Client
         public long BytesSent { get; set; }
         public NetConnection Connection { get; }
 
-        public ConnectionStatus ConnectionStatus { get; set; } = ConnectionStatus.Connected;
+        private int _connectionStatus = (int)ConnectionStatus.Connected;
+        public ConnectionStatus ConnectionStatus
+        {
+            get => (ConnectionStatus)Volatile.Read(ref _connectionStatus);
+            set
+            {
+                if (Interlocked.Exchange(ref _connectionStatus, (int)value) == (int)value)
+                    return;
+
+                if (value == ConnectionStatus.Disconnected)
+                    SignalDisconnect();
+            }
+        }
         public bool DisconnectClient { get; set; }
         public long LastReceiveTime { get; set; } = ServerContext.ServerClock.ElapsedMilliseconds;
         public long LastSendTime { get; set; } = 0;
@@ -46,7 +58,16 @@ namespace Server.Client
         public ClientStructure(NetConnection playerConnection)
         {
             Connection = playerConnection;
-            SendThread = MainServer.LongRunTaskFactory.StartNew(() => SendMessagesThreadAsync(MainServer.CancellationTokenSrc.Token), MainServer.CancellationTokenSrc.Token);
+            SendThread = Task.Run(() => SendMessagesThreadAsync(MainServer.CancellationTokenSrc.Token));
+        }
+
+        public void EnqueueMessage(IServerMessageBase message)
+        {
+            if (message == null) return;
+
+            SendMessageQueue.Enqueue(message);
+            if (Interlocked.Exchange(ref _signalPending, 1) == 0)
+                TryReleaseSendSignal();
         }
 
         public override bool Equals(object obj)
@@ -61,41 +82,156 @@ namespace Server.Client
         }
 
         private const int MaxMessagesPerBatch = 128;
+        private readonly SemaphoreSlim _sendSignal = new SemaphoreSlim(0, 1);
+        private int _signalPending;
+        private readonly CancellationTokenSource _disconnectCts = new CancellationTokenSource();
+        private readonly object _sendSignalLock = new object();
+        private int _disposed;
 
-        private async Task SendMessagesThreadAsync(CancellationToken token)
+        private void SignalDisconnect()
         {
-            while (ConnectionStatus == ConnectionStatus.Connected)
+            lock (_sendSignalLock)
             {
-                var sentCount = 0;
-                while (sentCount < MaxMessagesPerBatch && SendMessageQueue.TryDequeue(out var message) && message != null)
-                {
-                    try
-                    {
-                        LidgrenServer.SendMessageToClient(this, message);
-                        sentCount++;
-                    }
-                    catch (Exception e)
-                    {
-                        ClientException.HandleDisconnectException("Send network message error: ", this, e);
-                        return;
-                    }
+                if (Volatile.Read(ref _disposed) != 0)
+                    return;
 
-                    LmpPluginHandler.FireOnMessageSent(this, message);
+                try
+                {
+                    _disconnectCts.Cancel();
                 }
-
-                if (sentCount > 0)
+                catch (ObjectDisposedException)
                 {
-                    LidgrenServer.FlushSendQueue();
-                    continue;
+                    // The send loop has already finished and released its resources.
                 }
 
                 try
                 {
-                    await Task.Delay(IntervalSettings.SettingsStore.SendReceiveThreadTickMs, token);
+                    _sendSignal.Release();
                 }
-                catch (TaskCanceledException)
+                catch (ObjectDisposedException)
                 {
-                    break;
+                    // The send loop has already finished and released its resources.
+                }
+                catch (SemaphoreFullException)
+                {
+                    // A wake-up signal is already pending.
+                }
+            }
+        }
+
+        private void TryReleaseSendSignal()
+        {
+            lock (_sendSignalLock)
+            {
+                if (Volatile.Read(ref _disposed) != 0)
+                    return;
+
+                try
+                {
+                    _sendSignal.Release();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The send loop has already finished and released its resources.
+                }
+                catch (SemaphoreFullException)
+                {
+                    // A wake-up signal is already pending.
+                }
+            }
+        }
+
+        private async Task SendMessagesThreadAsync(CancellationToken token)
+        {
+            var pollFallbackMs = Math.Max(1, IntervalSettings.SettingsStore.SendReceiveThreadTickMs);
+            var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(token, _disconnectCts.Token);
+            var linkedToken = linkedCts.Token;
+            try
+            {
+                while (ConnectionStatus == ConnectionStatus.Connected && !linkedToken.IsCancellationRequested)
+                {
+                    if (Connection == null)
+                    {
+                        // Detached/test clients have no underlying Lidgren connection to send through;
+                        // keep queued messages intact until the client is disconnected.
+                        try
+                        {
+                            await _sendSignal.WaitAsync(pollFallbackMs, linkedToken).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            break;
+                        }
+                        continue;
+                    }
+
+                    Interlocked.Exchange(ref _signalPending, 0);
+
+                    var sentCount = 0;
+                    while (sentCount < MaxMessagesPerBatch && SendMessageQueue.TryDequeue(out var message) && message != null)
+                    {
+                        try
+                        {
+                            LidgrenServer.SendMessageToClient(this, message);
+                            sentCount++;
+                        }
+                        catch (Exception e)
+                        {
+                            ClientException.HandleDisconnectException("Send network message error: ", this, e);
+                            return;
+                        }
+
+                        LmpPluginHandler.FireOnMessageSent(this, message);
+                    }
+
+                    if (sentCount > 0)
+                    {
+                        LidgrenServer.FlushSendQueue();
+                        continue;
+                    }
+
+                    if (!SendMessageQueue.IsEmpty)
+                        continue;
+
+                    try
+                    {
+                        await _sendSignal.WaitAsync(pollFallbackMs, linkedToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Normal shutdown or client disconnect path.
+            }
+            finally
+            {
+                linkedCts.Dispose();
+
+                lock (_sendSignalLock)
+                {
+                    Interlocked.Exchange(ref _disposed, 1);
+
+                    try
+                    {
+                        _disconnectCts.Dispose();
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        // Already disposed.
+                    }
+
+                    try
+                    {
+                        _sendSignal.Dispose();
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        // Already disposed.
+                    }
                 }
             }
         }

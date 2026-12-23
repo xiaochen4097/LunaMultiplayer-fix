@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace LmpCommon.Locks
@@ -166,9 +166,9 @@ namespace LmpCommon.Locks
                 case LockType.Control:
                     return LockStore.ControlLocks.ContainsKey(lockDefinition.VesselId);
                 case LockType.Spectator:
-                    return LockStore.SpectatorLocks.ContainsKey(lockDefinition.PlayerName);
+                    return !string.IsNullOrEmpty(lockDefinition.PlayerName) && LockStore.SpectatorLocks.ContainsKey(lockDefinition.PlayerName);
                 case LockType.Kerbal:
-                    return LockStore.SpectatorLocks.ContainsKey(lockDefinition.KerbalName);
+                    return !string.IsNullOrEmpty(lockDefinition.KerbalName) && LockStore.KerbalLocks.ContainsKey(lockDefinition.KerbalName);
                 case LockType.Contract:
                     return LockStore.ContractLock != null;
                 default:

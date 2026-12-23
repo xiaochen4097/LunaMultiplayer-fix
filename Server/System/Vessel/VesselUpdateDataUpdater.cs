@@ -1,4 +1,4 @@
-﻿using LmpCommon.Message.Data.Vessel;
+using LmpCommon.Message.Data.Vessel;
 using System;
 using System.Collections.Concurrent;
 using System.Globalization;
@@ -36,11 +36,13 @@ namespace Server.System.Vessel
             {
                 LastUpdateDictionary.AddOrUpdate(msgData.VesselId, DateTime.Now, (key, existingVal) => DateTime.Now);
 
-                _ = Task.Run(() =>
+                _ = RunTrackedAsync(() =>
                 {
-                    lock (Semaphore.GetOrAdd(msgData.VesselId, new object()))
+                    Classes.Vessel vessel;
+                    string serialized;
+                    lock (GetVesselLock(msgData.VesselId))
                     {
-                        if (!VesselStoreSystem.CurrentVessels.TryGetValue(msgData.VesselId, out var vessel)) return;
+                        if (!VesselStoreSystem.CurrentVessels.TryGetValue(msgData.VesselId, out vessel)) return;
 
                         vessel.Fields.Update("name", msgData.Name);
                         vessel.Fields.Update("type", msgData.Type);
@@ -62,14 +64,17 @@ namespace Server.System.Vessel
 
                         ApplyOrbitIdent(vessel, msgData.BodyName);
 
-                        VesselStoreSystem.PersistVesselToFile(msgData.VesselId);
+                        serialized = vessel.ToString();
 
                         //NEVER! patch the CoM in the protovessel as then it will be drawn with incorrect CommNet lines!
                         //vessel.Fields.Update("CoM", $"{msgData.Com[0].ToString(CultureInfo.InvariantCulture)}," +
                         //                                $"{msgData.Com[1].ToString(CultureInfo.InvariantCulture)}," +
                         //                                $"{msgData.Com[2].ToString(CultureInfo.InvariantCulture)}");
                     }
-                });
+
+                    VesselStoreSystem.PersistVesselSnapshot(msgData.VesselId, vessel, serialized);
+                    BackupSystem.MarkDirty();
+                }, $"VesselUpdateDataUpdater({msgData.VesselId})");
             }
         }
     }

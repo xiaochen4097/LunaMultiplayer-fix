@@ -13,9 +13,9 @@ namespace Server.System.Scenario
         /// </summary>
         public static void WriteExperimentalPartDataToFile(ShareProgressExperimentalPartMsgData experimentalPartMsg)
         {
-            _ = Task.Run(() =>
+            _ = RunTrackedAsync(() =>
             {
-                lock (Semaphore.GetOrAdd("ResearchAndDevelopment", new object()))
+                lock (GetScenarioLock("ResearchAndDevelopment"))
                 {
                     if (!ScenarioStoreSystem.CurrentScenarios.TryGetValue("ResearchAndDevelopment", out var scenario)) return;
 
@@ -48,9 +48,11 @@ namespace Server.System.Scenario
                     if (expPartNode?.Value.GetAllValues().Count == 0)
                         expPartNode.Value.CreateValue(new CfgNodeValue<string, string>("dummyPart", "0"));
                         // Create a dummy part - LMP treats empty expPartsNode as null, which causes creating a new one
-                    ScenarioStoreSystem.BackupScenarios();
                 }
-            });
+
+                ScenarioStoreSystem.BackupScenarios();
+                BackupSystem.MarkDirty();
+            }, "WriteExperimentalPartDataToFile");
         }
     }
 }

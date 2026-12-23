@@ -10,15 +10,17 @@ namespace Server.System.Scenario
         /// </summary>
         public static void WriteScienceDataToFile(float sciencePoints)
         {
-            _ = Task.Run(() =>
+            _ = RunTrackedAsync(() =>
             {
-                lock (Semaphore.GetOrAdd("ResearchAndDevelopment", new object()))
+                lock (GetScenarioLock("ResearchAndDevelopment"))
                 {
                     if (!ScenarioStoreSystem.CurrentScenarios.TryGetValue("ResearchAndDevelopment", out var scenario)) return;
 
                     scenario.UpdateValue("sci", sciencePoints.ToString(CultureInfo.InvariantCulture));
                 }
-            });
+
+                BackupSystem.MarkDirty();
+            }, "WriteScienceDataToFile");
         }
     }
 }

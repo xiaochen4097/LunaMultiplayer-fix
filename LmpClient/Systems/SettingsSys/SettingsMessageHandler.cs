@@ -1,4 +1,4 @@
-﻿using CommNet;
+using CommNet;
 using LmpClient.Base;
 using LmpClient.Base.Interface;
 using LmpCommon.Enums;
@@ -33,8 +33,9 @@ namespace LmpClient.Systems.SettingsSys
             SettingsSystem.ServerSettings.MinScreenshotIntervalMs = msgData.MinScreenshotIntervalMs;
             SettingsSystem.ServerSettings.MaxScreenshotWidth = msgData.MaxScreenshotWidth;
             SettingsSystem.ServerSettings.MaxScreenshotHeight = msgData.MaxScreenshotHeight;
-            SettingsSystem.ServerSettings.MinCraftLibraryRequestIntervalMs = msgData.MinScreenshotIntervalMs;
+            SettingsSystem.ServerSettings.MinCraftLibraryRequestIntervalMs = msgData.MinCraftLibraryRequestIntervalMs;
             SettingsSystem.ServerSettings.PrintMotdInChat = msgData.PrintMotdInChat;
+            SettingsSystem.ServerSettings.SyncCustomWaypoints = msgData.SyncCustomWaypoints;
 
             SettingsSystem.ServerSettings.ServerParameters =
                 GameParameters.GetDefaultParameters(

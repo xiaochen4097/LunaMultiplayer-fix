@@ -1,5 +1,6 @@
-﻿using KSP.UI.Screens.Flight;
+using KSP.UI.Screens.Flight;
 using LmpClient.Extensions;
+using LmpClient.Systems.ShareContracts;
 using LmpClient.Systems.VesselPositionSys;
 using LmpClient.Utilities;
 using System;
@@ -109,6 +110,7 @@ namespace LmpClient.VesselUtilities
 
                 existingVessel.protoVessel = newProto;
                 newProto.vesselRef = existingVessel;
+                ShareContractsSystem.SyncGameLaunchIdFromProtoVessel(newProto);
                 return true;
             }
             catch (Exception e)
@@ -843,6 +845,8 @@ namespace LmpClient.VesselUtilities
                     KerbalPortraitGallery.Instance.StartReset(FlightGlobals.ActiveVessel);
                 }
             }
+
+            ShareContractsSystem.SyncGameLaunchIdFromProtoVessel(vesselProto);
 
             //Only the destructive-reload branch and the brand-new-vessel branch reach
             //here; the structure-matches early-out returned UnchangedEarlyOut above.

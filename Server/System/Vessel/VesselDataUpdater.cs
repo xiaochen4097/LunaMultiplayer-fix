@@ -1,9 +1,11 @@
-﻿using LunaConfigNode.CfgNode;
+using LunaConfigNode.CfgNode;
 using Server.Log;
 using Server.Settings.Structures;
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Server.System.Vessel
@@ -22,7 +24,52 @@ namespace Server.System.Vessel
         /// </summary>
         private static readonly ConcurrentDictionary<Guid, object> Semaphore = new ConcurrentDictionary<Guid, object>();
 
+        private static readonly ConcurrentDictionary<Task, byte> PendingTasks = new ConcurrentDictionary<Task, byte>();
+
         #endregion
+
+        internal static object GetVesselLock(Guid vesselId) => Semaphore.GetOrAdd(vesselId, _ => new object());
+
+        internal static Task RunTrackedAsync(Action action, string operationName)
+        {
+            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            PendingTasks.TryAdd(tcs.Task, 0);
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    action();
+                }
+                catch (Exception e)
+                {
+                    LunaLog.Error($"Error in {operationName}: {e}");
+                }
+                finally
+                {
+                    PendingTasks.TryRemove(tcs.Task, out _);
+                    tcs.TrySetResult(true);
+                }
+            });
+
+            return tcs.Task;
+        }
+
+        public static async Task WaitForPendingUpdatesAsync(TimeSpan timeout)
+        {
+            var deadline = DateTime.UtcNow + timeout;
+            while (!PendingTasks.IsEmpty)
+            {
+                var remaining = deadline - DateTime.UtcNow;
+                if (remaining <= TimeSpan.Zero)
+                    break;
+
+                var pending = PendingTasks.Keys.ToArray();
+                if (pending.Length == 0)
+                    break;
+
+                await Task.WhenAny(Task.WhenAll(pending), Task.Delay(remaining)).ConfigureAwait(false);
+            }
+        }
 
         /// <summary>
         /// Sets ORBIT IDENT from the reference body name when provided (e.g. from position or update messages).
@@ -42,7 +89,7 @@ namespace Server.System.Vessel
         /// </summary>
         public static void RawConfigNodeInsertOrUpdate(Guid vesselId, string vesselDataInConfigNodeFormat)
         {
-            _ = Task.Run(() =>
+            _ = RunTrackedAsync(() =>
             {
                 // The insert is scheduled asynchronously, so a VesselRemove for the same vessel may arrive
                 // while this task is queued. Re-check the kill list before touching the store so a delayed
@@ -50,9 +97,9 @@ namespace Server.System.Vessel
                 if (VesselContext.RemovedVessels.ContainsKey(vesselId)) return;
 
                 var vessel = new Classes.Vessel(vesselDataInConfigNodeFormat);
-                if (GeneralSettings.SettingsStore.ModControl)
+                if (GeneralSettings.SettingsStore.ModControl && ModFileSystem.ModControl?.AllowedParts != null)
                 {
-                    var vesselParts = vessel.Parts.GetAllValues().Select(p => p.Fields.GetSingle("name").Value);
+                    var vesselParts = vessel.Parts.GetAllValues().Select(p => p.Fields.GetSingle("name")?.Value);
                     var bannedParts = vesselParts.Except(ModFileSystem.ModControl.AllowedParts);
                     if (bannedParts.Any())
                     {
@@ -60,15 +107,21 @@ namespace Server.System.Vessel
                         return;
                     }
                 }
-                lock (Semaphore.GetOrAdd(vesselId, new object()))
+
+                string serialized;
+                lock (GetVesselLock(vesselId))
                 {
                     // Re-check under the per-vessel lock to close the race against HandleVesselRemove,
                     // which now publishes to RemovedVessels before clearing the store entry.
                     if (VesselContext.RemovedVessels.ContainsKey(vesselId)) return;
 
                     VesselStoreSystem.CurrentVessels.AddOrUpdate(vesselId, vessel, (key, existingVal) => vessel);
+                    serialized = vessel.ToString();
                 }
-            });
+
+                VesselStoreSystem.PersistVesselSnapshot(vesselId, vessel, serialized);
+                BackupSystem.MarkDirty();
+            }, $"RawConfigNodeInsertOrUpdate({vesselId})");
         }
     }
 }

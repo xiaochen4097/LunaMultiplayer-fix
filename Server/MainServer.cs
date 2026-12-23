@@ -1,4 +1,4 @@
-﻿using LmpCommon;
+using LmpCommon;
 using LmpCommon.Time;
 using Server.Client;
 using Server.Command;
@@ -11,6 +11,8 @@ using Server.Server;
 using Server.Settings;
 using Server.Settings.Structures;
 using Server.System;
+using Server.System.Scenario;
+using Server.System.Vessel;
 using Server.Upnp;
 using Server.Utilities;
 using Server.Web;
@@ -20,6 +22,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -41,9 +44,13 @@ namespace Server
 
         private static bool IsRestart = false;
         private static bool MemoryDiagnosticsEnabled;
+        private static string[] _startupArgs = Array.Empty<string>();
+        private static int _shutdownInitiated;
 
         public static Task Main(string[] args)
         {
+            _startupArgs = args ?? Array.Empty<string>();
+
             // Memory diagnostics are an opt-in operator tool. Gating them on a CLI flag
             // (rather than just the IntervalSettings entry) keeps the production log clean
             // by default and means turning diagnostics on for a hosted server is a single
@@ -71,11 +78,13 @@ namespace Server
                 return RunServerAsync(cancellationToken);
             });
 
-            return rootCommand.Parse(args).InvokeAsync(new InvocationConfiguration {ProcessTerminationTimeout = null}, CancellationTokenSrc.Token);
+            return rootCommand.Parse(args ?? Array.Empty<string>()).InvokeAsync(new InvocationConfiguration {ProcessTerminationTimeout = null}, CancellationTokenSrc.Token);
         }
 
         private static async Task RunServerAsync(CancellationToken cancellationToken)
         {
+            PosixSignalRegistration sigTermRegistration = null;
+            PosixSignalRegistration sigIntRegistration = null;
             try
             {
                 // Force culture to en-US to avoid 'System.Net.Sockets.resources' assembly load error.
@@ -92,12 +101,51 @@ namespace Server
                 LunaLog.Info("Documentation available at https://github.com/LunaMultiplayer/LunaMultiplayer/wiki");
 
                 if (OperatingSystem.IsWindows())
-                    ExitSignal.Exit += (sender, args) => _ = ExitAsync();
+                    ExitSignal.Exit += (sender, args) =>
+                    {
+                        try
+                        {
+                            ExitAsync().Wait(TimeSpan.FromSeconds(4.5));
+                        }
+                        catch
+                        {
+                            // Best effort during OS shutdown; the process may be terminated at any moment.
+                        }
+                    };
                 else
                 {
-                    //Register the ctrl+c event and exit signal if we are on linux
-                    Console.CancelKeyPress += (sender, args) => _ = ExitAsync();
+                    //Register the ctrl+c event and exit signal if we are not on windows
+                    Console.CancelKeyPress += (sender, args) =>
+                    {
+                        args.Cancel = true;
+                        _ = ExitAsync();
+                    };
+                    sigTermRegistration = PosixSignalRegistration.Create(PosixSignal.SIGTERM, ctx =>
+                    {
+                        ctx.Cancel = true;
+                        _ = ExitAsync();
+                    });
+                    sigIntRegistration = PosixSignalRegistration.Create(PosixSignal.SIGINT, ctx =>
+                    {
+                        ctx.Cancel = true;
+                        _ = ExitAsync();
+                    });
                 }
+
+                AppDomain.CurrentDomain.ProcessExit += (sender, args) =>
+                {
+                    if (Volatile.Read(ref _shutdownInitiated) == 0)
+                    {
+                        try
+                        {
+                            BackupSystem.RunBackup();
+                        }
+                        catch
+                        {
+                            // Best effort fallback; the process is already exiting.
+                        }
+                    }
+                };
 
                 //We disable quick edit as otherwise when you select some text for copy/paste then you can't write to the console and server freezes
                 //This just happens on windows....
@@ -140,28 +188,28 @@ namespace Server
                 WebServer.StartWebServer();
 
                 //Do not add the command handler thread to the TaskContainer as it's a blocking task
-                _ = LongRunTaskFactory.StartNew(CommandHandler.ThreadMainAsync, cancellationToken);
+                _ = LongRunTaskFactory.StartNew(CommandHandler.ThreadMainAsync, CancellationTokenSrc.Token).Unwrap();
 
-                TaskContainer.Add(LongRunTaskFactory.StartNew(WebServer.RefreshWebServerInformationAsync, cancellationToken));
+                TaskContainer.Add(LongRunTaskFactory.StartNew(WebServer.RefreshWebServerInformationAsync, CancellationTokenSrc.Token).Unwrap());
 
-                TaskContainer.Add(LongRunTaskFactory.StartNew(LmpPortMapper.RefreshUpnpPortAsync, cancellationToken));
-                TaskContainer.Add(LongRunTaskFactory.StartNew(LogThread.RunLogThreadAsync, cancellationToken));
-                TaskContainer.Add(LongRunTaskFactory.StartNew(ClientMainThread.ThreadMainAsync, cancellationToken));
+                TaskContainer.Add(LongRunTaskFactory.StartNew(LmpPortMapper.RefreshUpnpPortAsync, CancellationTokenSrc.Token).Unwrap());
+                TaskContainer.Add(LongRunTaskFactory.StartNew(LogThread.RunLogThreadAsync, CancellationTokenSrc.Token).Unwrap());
+                TaskContainer.Add(LongRunTaskFactory.StartNew(ClientMainThread.ThreadMainAsync, CancellationTokenSrc.Token).Unwrap());
 
-                TaskContainer.Add(LongRunTaskFactory.StartNew(() => BackupSystem.PerformBackupsAsync(cancellationToken), cancellationToken));
-                TaskContainer.Add(LongRunTaskFactory.StartNew(LidgrenServer.StartReceivingMessagesAsync, cancellationToken));
-                TaskContainer.Add(LongRunTaskFactory.StartNew(LidgrenMasterServer.RegisterWithMasterServerAsync, cancellationToken));
-                TaskContainer.Add(LongRunTaskFactory.StartNew(LidgrenMasterServer.CheckNATTypeAsync, cancellationToken));
+                TaskContainer.Add(LongRunTaskFactory.StartNew(() => BackupSystem.PerformBackupsAsync(CancellationTokenSrc.Token), CancellationTokenSrc.Token).Unwrap());
+                TaskContainer.Add(LongRunTaskFactory.StartNew(LidgrenServer.StartReceivingMessagesAsync, CancellationTokenSrc.Token).Unwrap());
+                TaskContainer.Add(LongRunTaskFactory.StartNew(LidgrenMasterServer.RegisterWithMasterServerAsync, CancellationTokenSrc.Token).Unwrap());
+                TaskContainer.Add(LongRunTaskFactory.StartNew(LidgrenMasterServer.CheckNATTypeAsync, CancellationTokenSrc.Token).Unwrap());
 
-                TaskContainer.Add(LongRunTaskFactory.StartNew(VersionChecker.RefreshLatestVersionAsync, cancellationToken));
-                TaskContainer.Add(LongRunTaskFactory.StartNew(VersionChecker.DisplayNewVersionMsgAsync, cancellationToken));
+                TaskContainer.Add(LongRunTaskFactory.StartNew(VersionChecker.RefreshLatestVersionAsync, CancellationTokenSrc.Token).Unwrap());
+                TaskContainer.Add(LongRunTaskFactory.StartNew(VersionChecker.DisplayNewVersionMsgAsync, CancellationTokenSrc.Token).Unwrap());
 
                 if (MemoryDiagnosticsEnabled)
                 {
                     LunaLog.Normal("Memory diagnostics enabled (--memorydiag). [MemDiag] lines will be written to the log.");
                     TaskContainer.Add(LongRunTaskFactory.StartNew(() => MemoryDiagnosticsLogger.LogMemoryDiagnosticsAsync(CancellationTokenSrc.Token), CancellationTokenSrc.Token).Unwrap());
                 }
-                TaskContainer.Add(LongRunTaskFactory.StartNew(() => GcSystem.PerformGarbageCollectionAsync(cancellationToken), cancellationToken));
+                TaskContainer.Add(LongRunTaskFactory.StartNew(() => GcSystem.PerformGarbageCollectionAsync(CancellationTokenSrc.Token), CancellationTokenSrc.Token).Unwrap());
                 while (ServerContext.ServerStarting)
                     await Task.Delay(500, cancellationToken);
 
@@ -176,10 +224,15 @@ namespace Server
 
                 if (IsRestart)
                 {
-                    //Start new server
-                    var serverExePath = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) + "\\Server.exe";
-                    var newProcLmpServer = new ProcessStartInfo { FileName = serverExePath };
-                    Process.Start(newProcLmpServer);
+                    try
+                    {
+                        var startInfo = BuildRestartProcessStartInfo(Environment.ProcessPath, Environment.GetCommandLineArgs(), _startupArgs);
+                        Process.Start(startInfo);
+                    }
+                    catch (Exception e)
+                    {
+                        LunaLog.Error($"Failed to start new server process after restart: {e}");
+                    }
                 }
             }
             catch (Exception e)
@@ -187,6 +240,36 @@ namespace Server
                 LunaLog.Fatal(e is HandledException ? e.Message : $"Error in main server thread, Exception: {e}");
                 Console.ReadLine(); //Avoid closing automatically
             }
+            finally
+            {
+                sigTermRegistration?.Dispose();
+                sigIntRegistration?.Dispose();
+            }
+        }
+
+        internal static ProcessStartInfo BuildRestartProcessStartInfo(string processPath, string[] commandLineArgs, string[] startupArgs)
+        {
+            if (string.IsNullOrEmpty(processPath))
+            {
+                var assemblyDirectory = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? string.Empty;
+                var executableName = OperatingSystem.IsWindows() ? "Server.exe" : "Server";
+                processPath = Path.Combine(assemblyDirectory, executableName);
+            }
+
+            var startInfo = new ProcessStartInfo { FileName = processPath };
+
+            var args = commandLineArgs ?? Array.Empty<string>();
+            if (string.Equals(Path.GetFileNameWithoutExtension(processPath), "dotnet", StringComparison.OrdinalIgnoreCase)
+                && args.Length > 0
+                && args[0].EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            {
+                startInfo.ArgumentList.Add(args[0]);
+            }
+
+            foreach (var arg in startupArgs ?? Array.Empty<string>())
+                startInfo.ArgumentList.Add(arg);
+
+            return startInfo;
         }
 
         private static void LoadSettingsAndGroups()
@@ -237,35 +320,41 @@ namespace Server
         /// <summary>
         /// Runs the exit logic
         /// </summary>
-        private static async Task ExitAsync()
+        private static Task ExitAsync() => ShutdownAsync("Server is shutting down", false);
+
+        private static async Task ShutdownAsync(string reason, bool isRestart)
         {
-            LunaLog.Normal("Exiting... Please wait until all threads are finished");
-            ExitEvent.Exit();
+            if (Interlocked.CompareExchange(ref _shutdownInitiated, 1, 0) != 0)
+                return;
+
+            LunaLog.Normal(isRestart
+                ? "Restarting...  Please wait until all threads are finished"
+                : "Exiting... Please wait until all threads are finished");
+
+            ServerContext.Shutdown(reason);
 
             await CancellationTokenSrc.CancelAsync();
-            await Task.WhenAll(TaskContainer);
 
-            ServerContext.Shutdown("Server is shutting down");
+            await Task.WhenAny(Task.WhenAll(TaskContainer), Task.Delay(TimeSpan.FromSeconds(10)));
 
+            await VesselDataUpdater.WaitForPendingUpdatesAsync(TimeSpan.FromSeconds(5));
+            await ScenarioDataUpdater.WaitForPendingUpdatesAsync(TimeSpan.FromSeconds(5));
+            await BackupSystem.WaitForPendingBackupsAsync(TimeSpan.FromSeconds(5));
+
+            BackupSystem.RunBackup();
+
+            ExitEvent.Exit();
+
+            IsRestart = isRestart;
             QuitSignal.TrySetResult(true);
         }
 
         /// <summary>
         /// Runs the restart logic
         /// </summary>
-        public static async Task RestartAsync()
+        public static Task RestartAsync()
         {
-            //Perform Backups
-            await BackupSystem.PerformBackupsAsync(CancellationTokenSrc.Token);
-            LunaLog.Normal("Restarting...  Please wait until all threads are finished");
-
-            ServerContext.Shutdown("Server is restarting");
-            await CancellationTokenSrc.CancelAsync();
-            await Task.WhenAll(TaskContainer);
-
-            IsRestart = true;
-
-            QuitSignal.TrySetResult(true);
+            return ShutdownAsync("Server is restarting", true);
         }
     }
 }

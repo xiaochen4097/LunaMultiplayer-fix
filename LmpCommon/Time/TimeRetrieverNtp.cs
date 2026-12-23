@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -11,36 +11,41 @@ namespace LmpCommon.Time
         private const long TicksTo1900 = DaysTo1900 * TimeSpan.TicksPerDay;
 
         private const byte NtpDataLength = 48;
-        private static byte[] _ntpData = new byte[NtpDataLength];
-        private static IPEndPoint _serverAddress;
 
         public static DateTime GetNtpTime(string server)
         {
-            InitializeStructure();
+            var ntpData = CreateNtpRequestBuffer();
 
-            _serverAddress = new IPEndPoint(Dns.GetHostEntry(server).AddressList[0], 123);
+            var addressList = Dns.GetHostEntry(server).AddressList;
+            if (addressList == null || addressList.Length == 0)
+                throw new InvalidOperationException($"Could not resolve NTP server '{server}'.");
+
+            var serverAddress = new IPEndPoint(addressList[0], 123);
 
             // ReSharper disable once RedundantAssignment
             var pingDuration = Stopwatch.GetTimestamp(); // temp access (JIT-Compiler need some time at first call)
 
-            using (var socket = new UdpClient(_serverAddress.AddressFamily))
+            using (var socket = new UdpClient(serverAddress.AddressFamily))
             {
-                socket.Connect(_serverAddress);
+                socket.Connect(serverAddress);
                 socket.Client.ReceiveTimeout = 5000;
-                socket.Send(_ntpData, _ntpData.Length);
+                socket.Send(ntpData, ntpData.Length);
 
                 pingDuration = Stopwatch.GetTimestamp(); // after Send-Method to reduce WinSocket API-Call time
-                _ntpData = socket.Receive(ref _serverAddress);
+                ntpData = socket.Receive(ref serverAddress);
                 pingDuration = Stopwatch.GetTimestamp() - pingDuration;
             }
+
+            if (ntpData == null || ntpData.Length < NtpDataLength)
+                throw new InvalidOperationException("Received NTP response is too short.");
 
             var pingTicks = pingDuration * TimeSpan.TicksPerSecond / Stopwatch.Frequency;
 
             // optional: display response-time
             // Console.WriteLine("{0:N2} ms", new TimeSpan(pingTicks).TotalMilliseconds);
 
-            var intPart = (long)_ntpData[40] << 24 | (long)_ntpData[41] << 16 | (long)_ntpData[42] << 8 | _ntpData[43];
-            var fractPart = (long)_ntpData[44] << 24 | (long)_ntpData[45] << 16 | (long)_ntpData[46] << 8 | _ntpData[47];
+            var intPart = (long)ntpData[40] << 24 | (long)ntpData[41] << 16 | (long)ntpData[42] << 8 | ntpData[43];
+            var fractPart = (long)ntpData[44] << 24 | (long)ntpData[45] << 16 | (long)ntpData[46] << 8 | ntpData[47];
             var netTicks = intPart * TimeSpan.TicksPerSecond + (fractPart * TimeSpan.TicksPerSecond >> 32);
 
             var networkDateTime = new DateTime(TicksTo1900 + netTicks + pingTicks / 2);
@@ -48,10 +53,12 @@ namespace LmpCommon.Time
             return networkDateTime;
         }
 
-        private static void InitializeStructure()
+        private static byte[] CreateNtpRequestBuffer()
         {
-            _ntpData[0] = 0x1B; // LeapIndicator = 0 (no warning), VersionNum = 3 (IPv4 only), Mode = 3 (Client Mode)
-            for (var i = 1; i < 48; i++) _ntpData[i] = 0;
+            var ntpData = new byte[NtpDataLength];
+            ntpData[0] = 0x1B; // LeapIndicator = 0 (no warning), VersionNum = 3 (IPv4 only), Mode = 3 (Client Mode)
+            for (var i = 1; i < 48; i++) ntpData[i] = 0;
+            return ntpData;
         }
     }
 }

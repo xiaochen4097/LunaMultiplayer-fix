@@ -10,15 +10,17 @@ namespace Server.System.Scenario
         /// </summary>
         public static void WriteReputationDataToFile(float reputationPoints)
         {
-            _ = Task.Run(() =>
+            _ = RunTrackedAsync(() =>
             {
-                lock (Semaphore.GetOrAdd("Reputation", new object()))
+                lock (GetScenarioLock("Reputation"))
                 {
                     if (!ScenarioStoreSystem.CurrentScenarios.TryGetValue("Reputation", out var scenario)) return;
 
                     scenario.UpdateValue("rep", reputationPoints.ToString(CultureInfo.InvariantCulture));
                 }
-            });
+
+                BackupSystem.MarkDirty();
+            }, "WriteReputationDataToFile");
         }
     }
 }

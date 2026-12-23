@@ -1,4 +1,4 @@
-﻿using LmpClient.Base;
+using LmpClient.Base;
 using LmpClient.Diagnostics;
 using LmpClient.Extensions;
 using LmpClient.Systems.SettingsSys;
@@ -175,6 +175,22 @@ namespace LmpClient.Systems.Scenario
             }
         }
 
+        internal static bool IsScenarioIgnoredForSend(string scenarioType)
+        {
+            if (IgnoredScenarios.IgnoreSend.Contains(scenarioType)) return true;
+            if (string.Equals(scenarioType, IgnoredScenarios.CustomWaypointsScenarioName, StringComparison.OrdinalIgnoreCase))
+                return !SettingsSystem.ServerSettings.SyncCustomWaypoints;
+            return false;
+        }
+
+        internal static bool IsScenarioIgnoredForReceive(string scenarioType)
+        {
+            if (IgnoredScenarios.IgnoreReceive.Contains(scenarioType)) return true;
+            if (string.Equals(scenarioType, IgnoredScenarios.CustomWaypointsScenarioName, StringComparison.OrdinalIgnoreCase))
+                return !SettingsSystem.ServerSettings.SyncCustomWaypoints;
+            return false;
+        }
+
         /// <summary>
         /// This transforms the scenarioModule to a config node. We cannot do this in another thread as Lingoona 
         /// is called sometimes and that makes a hard crash
@@ -190,7 +206,7 @@ namespace LmpClient.Systems.Scenario
                 {
                     scenarioType = scenarioModule.GetType().Name;
 
-                    if (IgnoredScenarios.IgnoreSend.Contains(scenarioType))
+                    if (IsScenarioIgnoredForSend(scenarioType))
                         continue;
 
                     if (!IsScenarioModuleAllowed(scenarioType))
@@ -342,7 +358,7 @@ namespace LmpClient.Systems.Scenario
                     continue;
                 }
 
-                if (IsScenarioModuleAllowed(psm.moduleName) && !IgnoredScenarios.IgnoreReceive.Contains(psm.moduleName))
+                if (IsScenarioModuleAllowed(psm.moduleName) && !IsScenarioIgnoredForReceive(psm.moduleName))
                 {
                     LunaLog.Log($"[LMP]: Loading {psm.moduleName} scenario data");
                     HighLogic.CurrentGame.scenarios.Add(psm);

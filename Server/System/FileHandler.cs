@@ -1,4 +1,4 @@
-﻿using LmpCommon;
+using LmpCommon;
 using Server.Log;
 using Server.Utilities;
 using System;
@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 
 namespace Server.System
 {
@@ -23,7 +24,7 @@ namespace Server.System
         /// This dictionary is for retrieving the correct lock based on the path of the file/folder
         /// </summary>
         private static readonly Dictionary<string, object> LockSemaphore =
-            new Dictionary<string, object>();
+            new Dictionary<string, object>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
         /// <summary>
         /// Thread safe method to append text
@@ -58,9 +59,30 @@ namespace Server.System
                 if (ContentChecker.ContentsAreEqual(data, numBytes, path))
                     return;
 
-                using (var fs = new FileStream(path, FileMode.Create, FileAccess.Write))
+                var tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
+                try
                 {
-                    fs.Write(data, 0, numBytes);
+                    using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    {
+                        fs.Write(data, 0, numBytes);
+                        fs.Flush();
+                    }
+
+                    File.Move(tempPath, path, overwrite: true);
+                }
+                catch
+                {
+                    try
+                    {
+                        if (File.Exists(tempPath))
+                            File.Delete(tempPath);
+                    }
+                    catch
+                    {
+                        // Best effort cleanup; preserve the original write exception.
+                    }
+
+                    throw;
                 }
             }
         }
@@ -123,13 +145,10 @@ namespace Server.System
         /// <param name="to">To path</param>
         public static void FileCopy(string from, string to)
         {
-            lock (GetLockSemaphore(from))
+            ExecuteWithOrderedLocks(from, to, () =>
             {
-                lock (GetLockSemaphore(to))
-                {
-                    File.Copy(from, to);
-                }
-            }
+                File.Copy(from, to);
+            });
         }
 
         /// <summary>
@@ -229,13 +248,10 @@ namespace Server.System
         /// <param name="destPath">Destination path</param>
         public static void MoveFile(string sourcePath, string destPath)
         {
-            lock (GetLockSemaphore(sourcePath))
+            ExecuteWithOrderedLocks(sourcePath, destPath, () =>
             {
-                lock (GetLockSemaphore(destPath))
-                {
-                    File.Move(sourcePath, destPath);
-                }
-            }
+                File.Move(sourcePath, destPath);
+            });
         }
 
         /// <summary>
@@ -299,19 +315,61 @@ namespace Server.System
         /// <returns></returns>
         private static object GetLockSemaphore(string path)
         {
+            var realPath = GetLockKey(path);
+
             lock (SemaphoreLock)
             {
-                var realPath = Path.HasExtension(path) ? Path.GetDirectoryName(path) : path;
-                if (!string.IsNullOrEmpty(realPath))
+                if (!LockSemaphore.TryGetValue(realPath, out var semaphore))
                 {
-                    if (!LockSemaphore.TryGetValue(realPath, out var semaphore))
-                    {
-                        semaphore = new object();
-                        LockSemaphore.Add(realPath, semaphore);
-                    }
-                    return semaphore;
+                    semaphore = new object();
+                    LockSemaphore.Add(realPath, semaphore);
                 }
+                return semaphore;
+            }
+        }
+
+        private static string GetLockKey(string path)
+        {
+            var realPath = Path.HasExtension(path) ? Path.GetDirectoryName(path) : path;
+            if (string.IsNullOrEmpty(realPath))
                 throw new HandledException($"Bad folder/file path ({path})");
+
+            return Path.GetFullPath(realPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        }
+
+        private static object[] GetOrderedLocks(string pathA, string pathB)
+        {
+            var keyA = GetLockKey(pathA);
+            var keyB = GetLockKey(pathB);
+            var lockA = GetLockSemaphore(pathA);
+            var lockB = GetLockSemaphore(pathB);
+            if (ReferenceEquals(lockA, lockB))
+                return new[] { lockA };
+
+            var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+            return comparer.Compare(keyA, keyB) <= 0
+                ? new[] { lockA, lockB }
+                : new[] { lockB, lockA };
+        }
+
+        private static void ExecuteWithOrderedLocks(string pathA, string pathB, Action action)
+        {
+            var locks = GetOrderedLocks(pathA, pathB);
+            if (locks.Length == 1)
+            {
+                lock (locks[0])
+                {
+                    action();
+                }
+                return;
+            }
+
+            lock (locks[0])
+            {
+                lock (locks[1])
+                {
+                    action();
+                }
             }
         }
     }

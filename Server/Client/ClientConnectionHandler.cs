@@ -1,4 +1,4 @@
-﻿using Lidgren.Network;
+using Lidgren.Network;
 using LmpCommon.Enums;
 using LmpCommon.Message.Data.PlayerConnection;
 using LmpCommon.Message.Server;
@@ -29,9 +29,8 @@ namespace Server.Client
                 LunaLog.Debug($"{client.PlayerName} sent Connection end message, reason: {reason}");
 
             //Remove Clients from list
-            if (ServerContext.Clients.ContainsKey(client.Endpoint))
+            if (ServerContext.Clients.TryRemove(client.Endpoint, out _))
             {
-                ServerContext.Clients.TryRemove(client.Endpoint, out client);
                 LunaLog.Debug($"Online Players: {ServerContext.PlayerCount}, connected: {ServerContext.Clients.Count}");
             }
 
@@ -60,9 +59,9 @@ namespace Server.Client
             }
 
             //As this is the last client that is connected to the server, run a safety backup once they disconnect
-            if (ServerContext.Clients.Count == 0)
+            if (ServerContext.Clients.Count == 0 && ServerContext.ServerRunning)
             {
-                BackupSystem.RunBackup();
+                _ = BackupSystem.SchedulePostDisconnectBackupAsync();
             }
         }
     }

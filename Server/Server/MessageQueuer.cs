@@ -1,4 +1,4 @@
-﻿using LmpCommon.Message.Interface;
+using LmpCommon.Message.Interface;
 using Server.Client;
 using Server.Context;
 using System.Linq;
@@ -94,7 +94,7 @@ namespace Server.Server
         {
             if (msg?.Data == null) return;
 
-            client?.SendMessageQueue.Enqueue(msg);
+            client?.EnqueueMessage(msg);
         }
 
         private static T GenerateMessage<T>(IMessageData data) where T : class, IServerMessageBase

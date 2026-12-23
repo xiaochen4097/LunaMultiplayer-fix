@@ -12,11 +12,12 @@ namespace Server.System.Scenario
         /// </summary>
         public static void WriteAchievementDataToFile(ShareProgressAchievementsMsgData achievementMsg)
         {
-            _ = Task.Run(() =>
+            _ = RunTrackedAsync(() =>
             {
                 try
                 {
-                    lock (Semaphore.GetOrAdd("ProgressTracking", new object()))
+                    var updated = false;
+                    lock (GetScenarioLock("ProgressTracking"))
                     {
                         if (!ScenarioStoreSystem.CurrentScenarios.TryGetValue("ProgressTracking", out var scenario)) return;
 
@@ -39,14 +40,18 @@ namespace Server.System.Scenario
                             {
                                 progressNodeHeader.AddNode(receivedNode);
                             }
+                            updated = true;
                         }
                     }
+
+                    if (updated)
+                        BackupSystem.MarkDirty();
                 }
                 catch (Exception e)
                 {
                     LunaLog.Error($"Error updating achievement scenario data: {e}");
                 }
-            });
+            }, "WriteAchievementDataToFile");
         }
     }
 }

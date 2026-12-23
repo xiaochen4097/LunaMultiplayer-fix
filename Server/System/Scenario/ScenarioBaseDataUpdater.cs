@@ -2,7 +2,9 @@ using LunaConfigNode.CfgNode;
 using Server.Log;
 using System;
 using System.Collections.Concurrent;
+using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Server.System.Scenario
@@ -16,7 +18,52 @@ namespace Server.System.Scenario
         /// </summary>
         private static readonly ConcurrentDictionary<string, object> Semaphore = new ConcurrentDictionary<string, object>();
 
+        private static readonly ConcurrentDictionary<Task, byte> PendingTasks = new ConcurrentDictionary<Task, byte>();
+
         #endregion
+
+        internal static object GetScenarioLock(string scenarioModule) => Semaphore.GetOrAdd(scenarioModule, _ => new object());
+
+        internal static Task RunTrackedAsync(Action action, string operationName)
+        {
+            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            PendingTasks.TryAdd(tcs.Task, 0);
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    action();
+                }
+                catch (Exception e)
+                {
+                    LunaLog.Error($"Error in {operationName}: {e}");
+                }
+                finally
+                {
+                    PendingTasks.TryRemove(tcs.Task, out _);
+                    tcs.TrySetResult(true);
+                }
+            });
+
+            return tcs.Task;
+        }
+
+        public static async Task WaitForPendingUpdatesAsync(TimeSpan timeout)
+        {
+            var deadline = DateTime.UtcNow + timeout;
+            while (!PendingTasks.IsEmpty)
+            {
+                var remaining = deadline - DateTime.UtcNow;
+                if (remaining <= TimeSpan.Zero)
+                    break;
+
+                var pending = PendingTasks.Keys.ToArray();
+                if (pending.Length == 0)
+                    break;
+
+                await Task.WhenAny(Task.WhenAll(pending), Task.Delay(remaining)).ConfigureAwait(false);
+            }
+        }
 
         /// <summary>
         /// Creates a ConfigNode from raw bytes, stripping the outer { } braces that KSP's
@@ -41,18 +88,20 @@ namespace Server.System.Scenario
         /// </summary>
         public static void RawConfigNodeInsertOrUpdate(string scenarioModule, string scenarioAsConfigNode)
         {
-            _ = Task.Run(() =>
+            _ = RunTrackedAsync(() =>
             {
                 var trimmed = scenarioAsConfigNode.Trim();
                 if (trimmed.StartsWith("{") && trimmed.EndsWith("}"))
                     trimmed = trimmed.Substring(1, trimmed.Length - 2);
 
                 var scenario = new ConfigNode(trimmed) { Name = scenarioModule };
-                lock (Semaphore.GetOrAdd(scenarioModule, new object()))
+                lock (GetScenarioLock(scenarioModule))
                 {
                     ScenarioStoreSystem.CurrentScenarios.AddOrUpdate(scenarioModule, scenario, (key, existingVal) => scenario);
                 }
-            });
+
+                BackupSystem.MarkDirty();
+            }, $"RawConfigNodeInsertOrUpdate({scenarioModule})");
         }
     }
 }

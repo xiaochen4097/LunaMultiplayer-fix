@@ -1,8 +1,9 @@
-﻿using Contracts;
+using Contracts;
 using Contracts.Templates;
 using LmpClient.Base;
 using LmpClient.Systems.Lock;
 using LmpClient.Systems.SettingsSys;
+using LmpClient.Systems.VesselProtoSys;
 using LmpCommon.Locks;
 using System;
 using System.Collections;
@@ -107,6 +108,7 @@ namespace LmpClient.Systems.ShareContracts
             // generateContractIterations back to the default, which always happens after
             // LevelLoaded/TryGetContractLock. So there is no race between this and LockAcquire.
             System.StopIgnoringEvents();
+            ShareContractsSystem.SyncGameLaunchId();
             LogContractStateBreakdown();
             ReconcileFinishedContracts();
             CreateUnavailableContractStubs();
@@ -583,6 +585,62 @@ namespace LmpClient.Systems.ShareContracts
             // The call is debounced so the scenario is sent once per generation batch, not once
             // per contract.
             System.ScheduleContractSystemScenarioSend();
+        }
+
+        public void ContractPreBuiltVesselSpawned(Vessel vessel)
+        {
+            if (System.IgnoreEvents || vessel == null || vessel.id == Guid.Empty) return;
+
+            LunaLog.Log($"[ShareContracts]: Contract pre-built vessel spawned: {vessel.id} ({vessel.vesselName}).");
+            VesselProtoSystem.Singleton?.MessageSender.SendVesselMessage(vessel, true, "Contract pre-built vessel spawned");
+            HighLogic.fetch.StartCoroutine(SendPreBuiltContractUpdateDeferred(vessel));
+        }
+
+        /// <summary>
+        /// Waits one frame so KSP can finish writing the spawned vessel/part IDs into the
+        /// contract parameters, then notifies the server about the updated active contract(s).
+        /// </summary>
+        private IEnumerator SendPreBuiltContractUpdateDeferred(Vessel vessel)
+        {
+            yield return null;
+
+            if (vessel == null) yield break;
+            var contractSystem = ContractSystem.Instance;
+            if (contractSystem?.Contracts == null) yield break;
+
+            var persistentId = vessel.persistentId;
+            var vesselName = vessel.vesselName;
+            var matched = new List<Contract>();
+            foreach (var contract in contractSystem.Contracts)
+            {
+                if (contract == null || contract.ContractState != Contract.State.Active) continue;
+
+                var matches = false;
+                if (contract is VesselRepairContract repairContract)
+                {
+                    matches = repairContract.RepairVesselId == persistentId ||
+                              (!string.IsNullOrEmpty(vesselName) && string.Equals(repairContract.VesselName, vesselName, StringComparison.Ordinal));
+                }
+                else if (contract is RoverConstructionContract roverContract)
+                {
+                    matches = roverContract.RoverVesselId == persistentId;
+                }
+                else if (contract is OrbitalConstructionContract orbitalContract)
+                {
+                    matches = orbitalContract.ConstructionVesselId == persistentId ||
+                              (!string.IsNullOrEmpty(vesselName) && string.Equals(orbitalContract.VesselName, vesselName, StringComparison.Ordinal));
+                }
+
+                if (matches)
+                    matched.Add(contract);
+            }
+
+            if (matched.Count > 0)
+            {
+                LunaLog.Log($"[ShareContracts]: Sending {matched.Count} updated contract(s) for pre-built vessel {vessel.id} ({vesselName}).");
+                System.MessageSender.SendContractMessage(matched.ToArray());
+                System.ScheduleContractSystemScenarioSend();
+            }
         }
 
         public void ContractParameterChanged(Contract contract, ContractParameter contractParameter)

@@ -173,13 +173,16 @@ namespace Server.Message
             foreach (var vesselId in vesselsToSend)
             {
                 var vesselData = VesselStoreSystem.GetVesselInConfigNodeFormat(vesselId);
-                if (vesselData.Length > 0)
+                if (!string.IsNullOrEmpty(vesselData))
                 {
                     var protoMsg = ServerContext.ServerMessageFactory.CreateNewMessageData<VesselProtoMsgData>();
                     var vesselBytes = Encoding.UTF8.GetBytes(vesselData);
                     protoMsg.Data = vesselBytes;
                     protoMsg.NumBytes = vesselBytes.Length;
                     protoMsg.VesselId = vesselId;
+                    protoMsg.GameTime = 0;
+                    protoMsg.ForceReload = false;
+                    protoMsg.Reason = null;
 
                     MessageQueuer.SendToClient<VesselSrvMsg>(client, protoMsg);
                 }

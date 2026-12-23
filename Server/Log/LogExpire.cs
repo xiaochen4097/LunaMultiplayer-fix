@@ -1,5 +1,4 @@
-﻿using LmpCommon.Time;
-using Server.Context;
+using LmpCommon.Time;
 using Server.Settings.Structures;
 using Server.System;
 using System;
@@ -10,7 +9,7 @@ namespace Server.Log
     public class LogExpire
     {
         //Do not use filehandler on log as it's on it's own way
-        private static string LogDirectory => Path.Combine(ServerContext.UniverseDirectory, LunaLog.LogFolder);
+        private static string LogDirectory => LunaLog.LogFolder;
 
         public static void ExpireLogs()
         {
@@ -22,6 +21,10 @@ namespace Server.Log
 
         private static void RemoveExpiredLog(string logFile)
         {
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            if (string.Equals(Path.GetFullPath(logFile), Path.GetFullPath(LunaLog.LogFilename), comparison))
+                return;
+
             //If the file is older than a day, delete it
             if (File.GetCreationTime(logFile).AddDays(LogSettings.SettingsStore.ExpireLogs) < LunaNetworkTime.Now)
             {

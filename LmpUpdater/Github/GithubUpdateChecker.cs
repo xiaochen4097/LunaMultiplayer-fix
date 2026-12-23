@@ -1,29 +1,32 @@
-﻿using LmpGlobal;
+using LmpGlobal;
 using LmpUpdater.Github.Contracts;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Linq;
-using System.Net;
+using System.Net.Http;
 
 namespace LmpUpdater.Github
 {
     public class GithubUpdateChecker
     {
+        private static readonly HttpClient Client = CreateHttpClient();
+
+        private static HttpClient CreateHttpClient()
+        {
+            var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            client.DefaultRequestHeaders.Add("User-Agent", "LunaMultiplayer-Updater");
+            return client;
+        }
+
         public static GitHubRelease LatestRelease
         {
             get
             {
                 try
                 {
-                    using (var wc = new WebClient())
-                    {
-                        wc.Headers.Add("user-agent", "Mozilla/4.0 (compatible; MSIE 6.0; Windows NT 5.2; .NET CLR 1.0.3705;)");
-
-                        var json = wc.DownloadString(RepoConstants.ApiLatestGithubReleaseUrl);
-
-                        return JsonConvert.DeserializeObject<GitHubRelease>(JObject.Parse(json).ToString());
-                    }
+                    var json = Client.GetStringAsync(RepoConstants.ApiLatestGithubReleaseUrl).GetAwaiter().GetResult();
+                    return JsonConvert.DeserializeObject<GitHubRelease>(JObject.Parse(json).ToString());
                 }
                 catch (Exception)
                 {

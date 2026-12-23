@@ -13,11 +13,11 @@ namespace Server.System.Scenario
         /// </summary>
         public static void WriteScienceSubjectDataToFile(ScienceSubjectInfo scienceSubject)
         {
-            _ = Task.Run(() =>
+            _ = RunTrackedAsync(() =>
             {
                 try
                 {
-                    lock (Semaphore.GetOrAdd("ResearchAndDevelopment", new object()))
+                    lock (GetScenarioLock("ResearchAndDevelopment"))
                     {
                         if (!ScenarioStoreSystem.CurrentScenarios.TryGetValue("ResearchAndDevelopment", out var scenario)) return;
 
@@ -47,12 +47,14 @@ namespace Server.System.Scenario
                             scenario.AddNode(receivedNode);
                         }
                     }
+
+                    BackupSystem.MarkDirty();
                 }
                 catch (Exception e)
                 {
                     LunaLog.Error($"Error updating science subject scenario data: {e}");
                 }
-            });
+            }, "WriteScienceSubjectDataToFile");
         }
     }
 }

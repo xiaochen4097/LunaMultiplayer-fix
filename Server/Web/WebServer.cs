@@ -1,4 +1,4 @@
-﻿using LmpCommon;
+using LmpCommon;
 using Server.Context;
 using Server.Events;
 using Server.Log;
@@ -45,6 +45,7 @@ namespace Server.Web
                             if (!IPAddress.TryParse(WebsiteSettings.SettingsStore.ListenAddress, out listenAddress))
                             {
                                 // Parsing failed, fall back to IPAddress.Any
+                                listenAddress = IPAddress.Any;
                                 LunaLog.Warning(
                                     "Could not parse ListenAddress for web server, falling back to 0.0.0.0");
                             }
@@ -108,7 +109,14 @@ namespace Server.Web
                 while (ServerContext.ServerRunning)
                 {
                     ServerInformation.Refresh();
-                    await Task.Delay((int)TimeSpan.FromMilliseconds(WebsiteSettings.SettingsStore.RefreshIntervalMs).TotalMilliseconds);
+                    try
+                    {
+                        await Task.Delay((int)TimeSpan.FromMilliseconds(WebsiteSettings.SettingsStore.RefreshIntervalMs).TotalMilliseconds, MainServer.CancellationTokenSrc.Token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
                 }
             }
         }

@@ -1,4 +1,4 @@
-﻿using Server.Settings.Structures;
+using Server.Settings.Structures;
 
 namespace Server.Web.Structures.Settings
 {
@@ -15,7 +15,7 @@ namespace Server.Web.Structures.Settings
         public int MaxPlayers => GeneralSettings.SettingsStore.MaxPlayers;
         public int MaxUsernameLength => GeneralSettings.SettingsStore.MaxUsernameLength;
         public float AutoDekessler => GeneralSettings.SettingsStore.AutoDekessler;
-        public float AutoNuke => GeneralSettings.SettingsStore.AutoDekessler;
+        public float AutoNuke => GeneralSettings.SettingsStore.AutoNuke;
         public bool Cheats => GeneralSettings.SettingsStore.Cheats;
         public bool AllowSackKerbals => GeneralSettings.SettingsStore.AllowSackKerbals;
         public string ConsoleIdentifier => GeneralSettings.SettingsStore.ConsoleIdentifier;
@@ -26,5 +26,6 @@ namespace Server.Web.Structures.Settings
         public int NumberOfComets => GeneralSettings.SettingsStore.NumberOfComets;
         public string TerrainQuality => GeneralSettings.SettingsStore.TerrainQuality.ToString();
         public float SafetyBubbleDistance => GeneralSettings.SettingsStore.SafetyBubbleDistance;
+        public bool SyncCustomWaypoints => GeneralSettings.SettingsStore.SyncCustomWaypoints;
     }
 }

@@ -1,4 +1,4 @@
-﻿using System.Threading;
+using System.Threading;
 using LmpCommon;
 using LmpCommon.Message.Data.MasterServer;
 using LmpCommon.Message.MasterServer;
@@ -85,7 +85,14 @@ namespace Server.Server
                     RegisterWithMasterServer(msgData, masterServer);
                 }
 
-                await Task.Delay(MasterServerRegistrationMsInterval);
+                try
+                {
+                    await Task.Delay(MasterServerRegistrationMsInterval, MainServer.CancellationTokenSrc.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
             }
         }
 
@@ -138,8 +145,16 @@ namespace Server.Server
             }
 
             // Wait two seconds for responses to arrive, then wait for any in-flight message to finish processing,
-            await Task.Delay(2000);
-            await ReceiveSTUNResponses.WaitAsync();
+            try
+            {
+                await Task.Delay(2000, MainServer.CancellationTokenSrc.Token);
+                await ReceiveSTUNResponses.WaitAsync(MainServer.CancellationTokenSrc.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                DetectedSTUNTransportAddresses = null;
+                return;
+            }
 
             var distinctAddresses = DetectedSTUNTransportAddresses.Distinct();
             LunaLog.Debug("Detected NAT addresses: " + string.Join(", ", distinctAddresses.Select(a => a.ToString())));

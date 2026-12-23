@@ -1,4 +1,4 @@
-﻿using CommNet;
+using CommNet;
 using HarmonyLib;
 using KSP.UI.Screens;
 using LmpClient.Base;
@@ -67,6 +67,7 @@ namespace LmpClient
         public bool ForceQuit { get; set; }
         public bool StartGame { get; set; }
         public bool Enabled { get; set; } = true;
+        private bool _awakened;
 
         private static int _mainThreadId;
         /// <summary>
@@ -249,11 +250,28 @@ namespace LmpClient
 
         public void Start()
         {
+            try
+            {
+                LocalizationContainer.LoadLanguages();
+                LocalizationContainer.LoadLanguage(SettingsSystem.CurrentSettings.Language);
+            }
+            catch (Exception e)
+            {
+                LunaLog.LogError($"[LMP]: Failed to load localization, using default English texts. {e}");
+                try
+                {
+                    LocalizationContainer.LoadLanguage("English");
+                }
+                catch (Exception inner)
+                {
+                    LunaLog.LogError($"[LMP]: Failed to load default English localization. {inner}");
+                }
+            }
+
             CompatibilityChecker.SpawnDialog();
             InstallChecker.SpawnDialog();
 
-            LocalizationContainer.LoadLanguages();
-            LocalizationContainer.LoadLanguage(SettingsSystem.CurrentSettings.Language);
+            if (!_awakened || !Enabled) return;
 
             SystemsHandler.FillUpSystemsList();
             WindowsHandler.FillUpWindowsList();
@@ -309,11 +327,14 @@ namespace LmpClient
 
             //Trigger a reset!
             NetworkState = ClientState.Disconnected;
+            _awakened = true;
         }
 
         // ReSharper disable once InconsistentNaming
         public void OnGUI()
         {
+            if (!_awakened || !Enabled) return;
+
             //Window ID's - Doesn't include "random" offset.
             //Connection window: 6702
             //Status window: 6703
@@ -348,8 +369,11 @@ namespace LmpClient
 
         public void OnExit()
         {
-            NetworkConnection.Disconnect("Quit game");
-            NetworkState = ClientState.Disconnected;
+            if (_awakened)
+            {
+                NetworkConnection.Disconnect("Quit game");
+                NetworkState = ClientState.Disconnected;
+            }
             LunaLog.ProcessLogMessages();
             //Drain the vessel-sync diagnostic's in-memory buffer before the process
             //ends. With AutoFlush=false the periodic FlushIfDirty in NotifyScene
@@ -531,17 +555,18 @@ namespace LmpClient
                     var address = commands[addressIndex];
                     if (address.Contains("lmp://"))
                     {
-                        if (address.Substring("lmp://".Length).Contains(":")) //With port
+                        var hostAndPort = address.Substring("lmp://".Length);
+                        var lastColon = hostAndPort.LastIndexOf(":", StringComparison.Ordinal);
+                        if (lastColon >= 0)
                         {
-                            address = address.Substring("lmp://".Length)
-                                .Substring(0, address.LastIndexOf(":", StringComparison.Ordinal));
-                            var portString = address.Substring(address.LastIndexOf(":", StringComparison.Ordinal) + 1);
-                            valid = int.TryParse(portString, out port);
+                            address = hostAndPort.Substring(0, lastColon);
+                            var portString = hostAndPort.Substring(lastColon + 1);
+                            valid = !string.IsNullOrEmpty(address) && int.TryParse(portString, out port) && port > 0 && port <= 65535;
                         }
                         else
                         {
-                            address = address.Substring("lmp://".Length);
-                            valid = true;
+                            address = hostAndPort;
+                            valid = !string.IsNullOrEmpty(address);
                         }
                     }
                     if (valid)

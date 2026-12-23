@@ -1,4 +1,4 @@
-﻿using LmpCommon.Message.Data.Vessel;
+using LmpCommon.Message.Data.Vessel;
 using Server.Log;
 using System;
 using System.Collections.Concurrent;
@@ -40,9 +40,10 @@ namespace Server.System.Vessel
             {
                 LastPositionUpdateDictionary.AddOrUpdate(msgData.VesselId, DateTime.Now, (key, existingVal) => DateTime.Now);
 
-                ObserveBackgroundTask(Task.Run(() =>
+                _ = RunTrackedAsync(() =>
                 {
-                    lock (Semaphore.GetOrAdd(msgData.VesselId, new object()))
+                    var updated = false;
+                    lock (GetVesselLock(msgData.VesselId))
                     {
                         if (!VesselStoreSystem.CurrentVessels.TryGetValue(msgData.VesselId, out var vessel)) return;
 
@@ -69,21 +70,16 @@ namespace Server.System.Vessel
                         vessel.Orbit.Update("MNA", msgData.Orbit[5].ToString(CultureInfo.InvariantCulture));
                         vessel.Orbit.Update("EPH", msgData.Orbit[6].ToString(CultureInfo.InvariantCulture));
                         vessel.Orbit.Update("REF", msgData.Orbit[7].ToString(CultureInfo.InvariantCulture));
-                        vessel.Orbit.Update("body", msgData.BodyName);
+                        ApplyOrbitIdent(vessel, msgData.BodyName);
+                        if (vessel.Orbit.Exists("body"))
+                            vessel.Orbit.Update("body", msgData.BodyName);
+                        updated = true;
                     }
-                }));
+
+                    if (updated)
+                        BackupSystem.MarkDirty();
+                }, $"VesselPositionDataUpdater({msgData.VesselId})");
             }
-        }
-
-        private static void ObserveBackgroundTask(Task task)
-        {
-            if (task == null) return;
-
-            var ignored = task.ContinueWith(
-                t => LunaLog.Error($"Vessel position update task failed: {t.Exception}"),
-                CancellationToken.None,
-                TaskContinuationOptions.OnlyOnFaulted,
-                TaskScheduler.Default);
         }
 
         /// <summary>
@@ -94,13 +90,14 @@ namespace Server.System.Vessel
             if (string.IsNullOrEmpty(msgData.BodyName))
                 return;
 
-            var lockObj = Semaphore.GetOrAdd(msgData.VesselId, new object());
-            lock (lockObj)
+            lock (GetVesselLock(msgData.VesselId))
             {
                 if (!VesselStoreSystem.CurrentVessels.TryGetValue(msgData.VesselId, out var vessel))
                     return;
 
-                vessel.Orbit.Update("body", msgData.BodyName);
+                ApplyOrbitIdent(vessel, msgData.BodyName);
+                if (vessel.Orbit.Exists("body"))
+                    vessel.Orbit.Update("body", msgData.BodyName);
             }
         }
     }

@@ -1,4 +1,4 @@
-﻿using LmpCommon.Message.Data.Vessel;
+using LmpCommon.Message.Data.Vessel;
 using System.Threading.Tasks;
 
 namespace Server.System.Vessel
@@ -21,9 +21,10 @@ namespace Server.System.Vessel
             if (VesselContext.RemovedVessels.ContainsKey(msgData.VesselId)) return;
 
             //Sync fairings ALWAYS and ignore the rate they arrive
-            _ = Task.Run(() =>
+            _ = RunTrackedAsync(() =>
             {
-                lock (Semaphore.GetOrAdd(msgData.VesselId, new object()))
+                var updated = false;
+                lock (GetVesselLock(msgData.VesselId))
                 {
                     if (!VesselStoreSystem.CurrentVessels.TryGetValue(msgData.VesselId, out var vessel)) return;
 
@@ -33,9 +34,13 @@ namespace Server.System.Vessel
                     {
                         module.Values.Update("fsm", "st_flight_deployed");
                         module.Nodes.Remove("XSECTION");
+                        updated = true;
                     }
                 }
-            });
+
+                if (updated)
+                    BackupSystem.MarkDirty();
+            }, $"VesselFairingDataUpdater({msgData.VesselId})");
         }
     }
 }

@@ -1,4 +1,4 @@
-﻿using LmpCommon.Message.Data.Vessel;
+using LmpCommon.Message.Data.Vessel;
 using System;
 using System.Collections.Concurrent;
 using System.Globalization;
@@ -37,9 +37,10 @@ namespace Server.System.Vessel
             {
                 LastResourcesUpdateDictionary.AddOrUpdate(msgData.VesselId, DateTime.Now, (key, existingVal) => DateTime.Now);
 
-                _ = Task.Run(() =>
+                _ = RunTrackedAsync(() =>
                 {
-                    lock (Semaphore.GetOrAdd(msgData.VesselId, new object()))
+                    var updated = false;
+                    lock (GetVesselLock(msgData.VesselId))
                     {
                         if (!VesselStoreSystem.CurrentVessels.TryGetValue(msgData.VesselId, out var vessel)) return;
 
@@ -48,16 +49,20 @@ namespace Server.System.Vessel
                             var part = vessel.GetPart(resource.PartFlightId);
                             if (part != null)
                             {
-                                var resourceNode = part.Resources.GetSingle(resource.ResourceName).Value;
+                                var resourceNode = part.Resources.GetSingle(resource.ResourceName)?.Value;
                                 if (resourceNode != null)
                                 {
                                     resourceNode.UpdateValue("amount", resource.Amount.ToString(CultureInfo.InvariantCulture));
                                     resourceNode.UpdateValue("flowState", resource.FlowState.ToString(CultureInfo.InvariantCulture));
+                                    updated = true;
                                 }
                             }
                         }
                     }
-                });
+
+                    if (updated)
+                        BackupSystem.MarkDirty();
+                }, $"VesselResourceDataUpdater({msgData.VesselId})");
             }
         }
     }

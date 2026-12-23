@@ -1,4 +1,4 @@
-﻿using Lidgren.Network;
+using Lidgren.Network;
 using LmpCommon;
 using LmpCommon.Enums;
 using LmpCommon.Message.Data.MasterServer;
@@ -81,7 +81,7 @@ namespace Server.Server
             {
                 ServerContext.Config.SimulatedLoss = DebugSettings.SettingsStore.SimulatedLossChance / 100f;
             }
-            if (DebugSettings.SettingsStore?.SimulatedDuplicatesChance < 100 && DebugSettings.SettingsStore?.SimulatedLossChance > 0)
+            if (DebugSettings.SettingsStore?.SimulatedDuplicatesChance < 100 && DebugSettings.SettingsStore?.SimulatedDuplicatesChance > 0)
             {
                 ServerContext.Config.SimulatedDuplicatesChance = DebugSettings.SettingsStore.SimulatedDuplicatesChance / 100f;
             }
@@ -183,12 +183,18 @@ namespace Server.Server
                                     // Only process message if we are still waiting for STUN responses
                                     if (await LidgrenMasterServer.ReceiveSTUNResponses.WaitAsync(0, shutdownToken))
                                     {
-                                        var message = ServerContext.MasterServerMessageFactory.Deserialize(msg, LunaNetworkTime.UtcNow.Ticks);
-                                        if (message.Data is MsSTUNSuccessResponseMsgData data)
+                                        try
                                         {
-                                            LidgrenMasterServer.DetectedSTUNTransportAddresses.Add(data.TransportAddress);
+                                            var message = ServerContext.MasterServerMessageFactory.Deserialize(msg, LunaNetworkTime.UtcNow.Ticks);
+                                            if (message.Data is MsSTUNSuccessResponseMsgData data)
+                                            {
+                                                LidgrenMasterServer.DetectedSTUNTransportAddresses?.Add(data.TransportAddress);
+                                            }
                                         }
-                                        LidgrenMasterServer.ReceiveSTUNResponses.Release();
+                                        finally
+                                        {
+                                            LidgrenMasterServer.ReceiveSTUNResponses.Release();
+                                        }
                                     }
                                     break;
                                 default:

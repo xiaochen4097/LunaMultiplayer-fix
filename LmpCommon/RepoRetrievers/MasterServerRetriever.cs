@@ -1,4 +1,4 @@
-﻿using LmpCommon.Collection;
+using LmpCommon.Collection;
 using LmpCommon.Time;
 using LmpGlobal;
 using System;
@@ -6,8 +6,11 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
-
+#if NET
+using System.Net.Http;
+#else
 #pragma warning disable SYSLIB0014
+#endif
 
 namespace LmpCommon.RepoRetrievers
 {
@@ -40,39 +43,47 @@ namespace LmpCommon.RepoRetrievers
 
         private static readonly TimeSpan MaxRequestInterval = TimeSpan.FromMinutes(15);
         private static DateTime _lastRequestTime = DateTime.MinValue;
+#if NET
+        private static readonly HttpClient SharedHttpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+#endif
 
         private static void RefreshMasterServersList()
         {
             try
             {
+#if NET
+                var content = SharedHttpClient.GetStringAsync(RepoConstants.MasterServersListUrl).GetAwaiter().GetResult();
+#else
                 ServicePointManager.ServerCertificateValidationCallback = GithubCertification.MyRemoteCertificateValidationCallback;
+                string content;
                 using (var client = new WebClient())
                 using (var stream = client.OpenRead(RepoConstants.MasterServersListUrl))
                 {
                     using (var reader = new StreamReader(stream))
                     {
-                        var content = reader.ReadToEnd();
-                        var servers = content
-                            .Trim()
-                            .Split('\n')
-                            .Where(s => !s.StartsWith("#") && s.Contains(":") && !string.IsNullOrEmpty(s))
-                            .ToArray();
+                        content = reader.ReadToEnd();
+                    }
+                }
+#endif
+                var servers = content
+                    .Trim()
+                    .Split('\n')
+                    .Where(s => !s.StartsWith("#") && s.Contains(":") && !string.IsNullOrEmpty(s))
+                    .ToArray();
 
-                        MasterServersEndpoints.Clear();
+                MasterServersEndpoints.Clear();
 
-                        foreach (var server in servers)
-                        {
-                            try
-                            {
-                                var endpoint = LunaNetUtils.CreateEndpointFromString(server);
-                                if (endpoint != null)
-                                    MasterServersEndpoints.Add(endpoint);
-                            }
-                            catch (Exception)
-                            {
-                                //Ignore the bad server
-                            }
-                        }
+                foreach (var server in servers)
+                {
+                    try
+                    {
+                        var endpoint = LunaNetUtils.CreateEndpointFromString(server);
+                        if (endpoint != null)
+                            MasterServersEndpoints.Add(endpoint);
+                    }
+                    catch (Exception)
+                    {
+                        //Ignore the bad server
                     }
                 }
             }

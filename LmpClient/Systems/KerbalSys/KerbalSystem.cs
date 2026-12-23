@@ -1,4 +1,4 @@
-﻿using KSP.UI;
+using KSP.UI;
 using KSP.UI.Screens;
 using LmpClient.Base;
 using LmpClient.Events;
@@ -84,6 +84,7 @@ namespace LmpClient.Systems.KerbalSys
             KerbalsToProcess = new ConcurrentQueue<ConfigNode>();
             _pendingGameUpdate = false;
             VesselAssemblyEvent.onVesselValidationBeforAssembly.Remove(KerbalEvents.ValidationBeforeAssembly);
+            GameEvents.onKerbalLevelUp.Remove(KerbalEvents.KerbalLevelUp);
             GameEvents.onKerbalStatusChange.Remove(KerbalEvents.StatusChange);
             GameEvents.onKerbalTypeChange.Remove(KerbalEvents.TypeChange);
             RevertEvent.onReturningToEditor.Remove(KerbalEvents.ReturningToEditor);

@@ -1,4 +1,4 @@
-﻿using LmpCommon.Time;
+using LmpCommon.Time;
 using Server.Context;
 using Server.Log;
 using System;
@@ -11,7 +11,7 @@ namespace Server.System
 {
     public static class WarpSystem
     {
-        private static string SubspaceFile { get; } = Path.Combine(ServerContext.UniverseDirectory, "Subspace.txt");
+        private static string SubspaceFile => Path.Combine(ServerContext.UniverseDirectory, "Subspace.txt");
 
         public static void Reset()
         {
@@ -65,23 +65,37 @@ namespace Server.System
                 LunaLog.Debug("Creating new subspace file");
                 WarpContext.Subspaces.TryAdd(0, new Subspace(0));
                 WarpContext.NextSubspaceId = 1;
+                BackupSubspaces();
             }
         }
 
         private static KeyValuePair<int, double> GetLatestSubspaceLineFromFile()
         {
-            var subspaceLines = FileHandler.ReadFileLines(SubspaceFile)
-                .Select(l => l.Trim()).Where(l => !string.IsNullOrEmpty(l) && !l.StartsWith("#"))
-                .Select(s => new KeyValuePair<int, double>(int.Parse(s.Split(':')[0]), double.Parse(s.Split(':')[1], CultureInfo.InvariantCulture)))
-                .ToArray();
+            var subspaceLines = new List<KeyValuePair<int, double>>();
+            foreach (var line in FileHandler.ReadFileLines(SubspaceFile))
+            {
+                var trimmed = line.Trim();
+                if (string.IsNullOrEmpty(trimmed) || trimmed.StartsWith("#"))
+                    continue;
 
-            if (subspaceLines.Length == 0)
+                var parts = trimmed.Split(':');
+                if (parts.Length != 2)
+                    continue;
+
+                if (int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)
+                    && double.TryParse(parts[1], NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out var time))
+                {
+                    subspaceLines.Add(new KeyValuePair<int, double>(id, time));
+                }
+            }
+
+            if (subspaceLines.Count == 0)
             {
                 LunaLog.Error("Incorrect Subspace.txt file!");
                 return new KeyValuePair<int, double>(0, 0);
             }
 
-            if (subspaceLines.Length > 1)
+            if (subspaceLines.Count > 1)
             {
                 LunaLog.Error("Subspace.txt should not contain more than 1 subspace line!");
                 return subspaceLines.OrderByDescending(s => s.Value).First();

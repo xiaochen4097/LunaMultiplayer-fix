@@ -1,4 +1,5 @@
-﻿using Contracts;
+using Contracts;
+using FinePrint.Contracts.Parameters;
 using LmpClient.Events;
 using LmpClient.Systems.Lock;
 using LmpClient.Systems.Scenario;
@@ -186,6 +187,7 @@ namespace LmpClient.Systems.ShareContracts
             GameEvents.Contract.onFinished.Add(ShareContractsEvents.ContractFinished);
             GameEvents.Contract.onOffered.Add(ShareContractsEvents.ContractOffered);
             GameEvents.Contract.onParameterChange.Add(ShareContractsEvents.ContractParameterChanged);
+            GameEvents.Contract.onContractPreBuiltVesselSpawned.Add(ShareContractsEvents.ContractPreBuiltVesselSpawned);
             GameEvents.Contract.onRead.Add(ShareContractsEvents.ContractRead);
             GameEvents.Contract.onSeen.Add(ShareContractsEvents.ContractSeen);
         }
@@ -214,6 +216,7 @@ namespace LmpClient.Systems.ShareContracts
             GameEvents.Contract.onFinished.Remove(ShareContractsEvents.ContractFinished);
             GameEvents.Contract.onOffered.Remove(ShareContractsEvents.ContractOffered);
             GameEvents.Contract.onParameterChange.Remove(ShareContractsEvents.ContractParameterChanged);
+            GameEvents.Contract.onContractPreBuiltVesselSpawned.Remove(ShareContractsEvents.ContractPreBuiltVesselSpawned);
             GameEvents.Contract.onRead.Remove(ShareContractsEvents.ContractRead);
             GameEvents.Contract.onSeen.Remove(ShareContractsEvents.ContractSeen);
         }
@@ -239,6 +242,151 @@ namespace LmpClient.Systems.ShareContracts
             _contractSystemScenariaSendPending = false;
             ScenarioSystem.Singleton?.SendScenarioModuleImmediate("ContractSystem");
         }
+
+        #region Launch ID synchronization
+
+        /// <summary>
+        /// Advances HighLogic.CurrentGame.launchID so that newly launched vessels never reuse a
+        /// launch ID already referenced by an observed contract or vessel.
+        /// </summary>
+        public static void AdvanceLaunchIdPast(uint observedLaunchId)
+        {
+            if (HighLogic.CurrentGame == null || observedLaunchId == 0) return;
+
+            var nextLaunchId = observedLaunchId < uint.MaxValue ? observedLaunchId + 1u : uint.MaxValue;
+            if (nextLaunchId > HighLogic.CurrentGame.launchID)
+            {
+                var previousLaunchId = HighLogic.CurrentGame.launchID;
+                HighLogic.CurrentGame.launchID = nextLaunchId;
+                LunaLog.Log($"[ShareContracts]: Advanced HighLogic.CurrentGame.launchID from {previousLaunchId} to {nextLaunchId} (observed {observedLaunchId}).");
+            }
+        }
+
+        /// <summary>
+        /// Scans a contract for VesselSystemsParameter entries requiring a new vessel and advances
+        /// the local launchID past the largest launch ID referenced by them.
+        /// </summary>
+        public static void SyncGameLaunchIdFromContract(Contract contract)
+        {
+            if (contract == null) return;
+
+            foreach (var vesselSystemsParameter in GetVesselSystemsParameters(contract))
+            {
+                if (vesselSystemsParameter.requireNew && vesselSystemsParameter.launchID > 0)
+                    AdvanceLaunchIdPast(vesselSystemsParameter.launchID);
+            }
+        }
+
+        /// <summary>
+        /// Scans all part snapshots of a proto vessel and advances the local launchID past the
+        /// largest launchID found on them.
+        /// </summary>
+        public static void SyncGameLaunchIdFromProtoVessel(ProtoVessel protoVessel)
+        {
+            if (protoVessel?.protoPartSnapshots == null) return;
+
+            uint maxPartLaunchId = 0;
+            foreach (var partSnapshot in protoVessel.protoPartSnapshots)
+            {
+                if (partSnapshot == null) continue;
+                if (partSnapshot.launchID > maxPartLaunchId)
+                    maxPartLaunchId = partSnapshot.launchID;
+            }
+
+            AdvanceLaunchIdPast(maxPartLaunchId);
+        }
+
+        /// <summary>
+        /// Advances HighLogic.CurrentGame.launchID based on every contract, loaded vessel and
+        /// proto vessel currently known to the game.
+        /// </summary>
+        public static void SyncGameLaunchId()
+        {
+            var contractSystem = ContractSystem.Instance;
+            if (contractSystem != null)
+            {
+                if (contractSystem.Contracts != null)
+                {
+                    foreach (var contract in contractSystem.Contracts)
+                        SyncGameLaunchIdFromContract(contract);
+                }
+
+                if (contractSystem.ContractsFinished != null)
+                {
+                    foreach (var contract in contractSystem.ContractsFinished)
+                        SyncGameLaunchIdFromContract(contract);
+                }
+            }
+
+            if (FlightGlobals.Vessels != null)
+            {
+                foreach (var vessel in FlightGlobals.Vessels)
+                {
+                    if (vessel == null) continue;
+
+                    if (vessel.protoVessel != null)
+                        SyncGameLaunchIdFromProtoVessel(vessel.protoVessel);
+
+                    if (vessel.parts != null)
+                    {
+                        uint maxPartLaunchId = 0;
+                        foreach (var part in vessel.parts)
+                        {
+                            if (part != null && part.launchID > maxPartLaunchId)
+                                maxPartLaunchId = part.launchID;
+                        }
+
+                        AdvanceLaunchIdPast(maxPartLaunchId);
+                    }
+                }
+            }
+
+            var protoVessels = HighLogic.CurrentGame?.flightState?.protoVessels;
+            if (protoVessels != null)
+            {
+                foreach (var protoVessel in protoVessels)
+                    SyncGameLaunchIdFromProtoVessel(protoVessel);
+            }
+        }
+
+        /// <summary>
+        /// Copies the launchID of each VesselSystemsParameter from the source contract to the
+        /// corresponding parameter on the destination contract.
+        /// </summary>
+        internal static void CopyVesselSystemsLaunchIds(Contract source, Contract destination)
+        {
+            if (source == null || destination == null) return;
+
+            var sourceParameters = GetVesselSystemsParameters(source);
+            var destinationParameters = GetVesselSystemsParameters(destination);
+            var count = Math.Min(sourceParameters.Count, destinationParameters.Count);
+            for (var i = 0; i < count; i++)
+            {
+                var sourceParameter = sourceParameters[i];
+                var destinationParameter = destinationParameters[i];
+                if (sourceParameter == null || destinationParameter == null) continue;
+                destinationParameter.launchID = sourceParameter.launchID;
+            }
+        }
+
+        private static List<VesselSystemsParameter> GetVesselSystemsParameters(Contract contract)
+        {
+            var result = new List<VesselSystemsParameter>();
+            if (contract == null) return result;
+
+            var allParameters = contract.AllParameters;
+            if (allParameters == null) return result;
+
+            foreach (var parameter in allParameters)
+            {
+                if (parameter is VesselSystemsParameter vesselSystemsParameter)
+                    result.Add(vesselSystemsParameter);
+            }
+
+            return result;
+        }
+
+        #endregion
 
         /// <summary>
         /// Try to acquire the contract lock

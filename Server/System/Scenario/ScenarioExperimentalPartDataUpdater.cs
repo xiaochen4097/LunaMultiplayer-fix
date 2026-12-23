@@ -12,20 +12,21 @@ namespace Server.System.Scenario
         /// </summary>
         public static void WritePartPurchaseDataToFile(ShareProgressPartPurchaseMsgData partPurchaseMsg)
         {
-            _ = Task.Run(() =>
+            _ = RunTrackedAsync(() =>
             {
-                lock (Semaphore.GetOrAdd("ResearchAndDevelopment", new object()))
+                lock (GetScenarioLock("ResearchAndDevelopment"))
                 {
                     if (!ScenarioStoreSystem.CurrentScenarios.TryGetValue("ResearchAndDevelopment", out var scenario)) return;
 
                     var techNodes = scenario.GetNodes("Tech").Select(v => v.Value);
-                    var specificTechNode = techNodes.FirstOrDefault(n => n.GetValue("id").Value == partPurchaseMsg.TechId);
+                    var specificTechNode = techNodes.FirstOrDefault(n => n.GetValue("id")?.Value == partPurchaseMsg.TechId);
                     if (specificTechNode != null)
                     {
                         specificTechNode.CreateValue(new CfgNodeValue<string, string>("part", partPurchaseMsg.PartName));
+                        BackupSystem.MarkDirty();
                     }
                 }
-            });
+            }, "WritePartPurchaseDataToFile");
         }
     }
 }

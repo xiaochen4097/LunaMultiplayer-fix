@@ -1,4 +1,4 @@
-﻿using LmpCommon.Time;
+using LmpCommon.Time;
 using Server.Context;
 using Server.Log;
 using System;
@@ -10,7 +10,7 @@ namespace Server.System
 {
     public static class TimeSystem
     {
-        private static string StartTimeFile { get; } = Path.Combine(ServerContext.UniverseDirectory, "StartTime.txt");
+        private static string StartTimeFile => Path.Combine(ServerContext.UniverseDirectory, "StartTime.txt");
 
         public static void Reset()
         {
@@ -40,6 +40,7 @@ namespace Server.System
             {
                 LunaLog.Debug("Creating new start time file");
                 TimeContext.StartTime = LunaNetworkTime.UtcNow;
+                BackupStartTime();
             }
         }
 

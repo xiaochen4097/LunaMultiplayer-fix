@@ -1,4 +1,4 @@
-﻿using Lidgren.Network;
+using Lidgren.Network;
 using LmpClient.Systems.Ping;
 using LmpCommon;
 using LmpCommon.Message.Data.MasterServer;
@@ -7,6 +7,7 @@ using LmpCommon.Time;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
@@ -202,7 +203,7 @@ namespace LmpClient.Network
                 // checking whether serverEndPoint matches any configured on-link/no-gateway route.
                 Array.Resize(ref ownBytes, 8);
                 Array.Resize(ref serverBytes, 8);
-                if (ownBytes == serverBytes)
+                if (ownBytes.SequenceEqual(serverBytes))
                     return true;
             }
             else
