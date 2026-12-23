@@ -162,6 +162,19 @@ namespace LmpClient.Extensions
         }
 
         /// <summary>
+        /// Clears accumulated FlightIntegrator forces and torques on all loaded parts of this vessel.
+        /// </summary>
+        public static void ClearAccumulatedForcesAndTorque(this Vessel vessel)
+        {
+            if (vessel == null || vessel.parts == null) return;
+
+            for (var i = 0; i < vessel.parts.Count; i++)
+            {
+                vessel.parts[i].ClearAccumulatedForcesAndTorque();
+            }
+        }
+
+        /// <summary>
         /// Set all vessel parts to unbreakable or not (makes the vessel immortal or not)
         /// </summary>
         public static void SetImmortal(this Vessel vessel, bool immortal)
@@ -171,8 +184,59 @@ namespace LmpClient.Extensions
             if (vessel.rootPart)
             {
                 var isCurrentlyImmortal = float.IsPositiveInfinity(vessel.rootPart.crashTolerance);
-                if (isCurrentlyImmortal == immortal) return;
+                if (isCurrentlyImmortal == immortal)
+                {
+                    if (vessel.loaded && vessel.parts != null)
+                    {
+                        var hasMismatchedPart = false;
+                        for (var i = 0; i < vessel.parts.Count; i++)
+                        {
+                            var part = vessel.parts[i];
+                            if (part != null && float.IsPositiveInfinity(part.crashTolerance) != immortal)
+                            {
+                                hasMismatchedPart = true;
+                                break;
+                            }
+                        }
+
+                        if (!hasMismatchedPart) return;
+
+                        for (var i = 0; i < vessel.parts.Count; i++)
+                        {
+                            var part = vessel.parts[i];
+                            if (part != null && float.IsPositiveInfinity(part.crashTolerance) != immortal)
+                            {
+                                part.ClearAccumulatedForcesAndTorque();
+                                part.SetImmortal(immortal);
+                            }
+                        }
+
+                        var mismatchedBuoyancy = vessel.GetComponent<PartBuoyancy>();
+                        if (mismatchedBuoyancy)
+                        {
+                            mismatchedBuoyancy.enabled = !immortal;
+                        }
+
+                        var mismatchedCollisionEnhancer = vessel.GetComponent<CollisionEnhancer>();
+                        if (mismatchedCollisionEnhancer)
+                        {
+                            mismatchedCollisionEnhancer.enabled = !immortal;
+                        }
+
+                        var mismatchedFlightIntegrator = vessel.GetComponent<FlightIntegrator>();
+                        if (mismatchedFlightIntegrator)
+                        {
+                            mismatchedFlightIntegrator.enabled = !immortal;
+                        }
+
+                        return;
+                    }
+
+                    return;
+                }
             }
+
+            vessel.ClearAccumulatedForcesAndTorque();
 
             var buoyancy = vessel.GetComponent<PartBuoyancy>();
             if (buoyancy)

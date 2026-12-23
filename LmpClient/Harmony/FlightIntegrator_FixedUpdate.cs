@@ -19,7 +19,13 @@ namespace LmpClient.Harmony
             if (MainSystem.NetworkState < ClientState.Connected) return true;
             if (__instance.Vessel == FlightGlobals.ActiveVessel) return true;
 
-            return !__instance.Vessel.IsImmortal();
+            if (__instance.Vessel != null && __instance.Vessel.IsImmortal())
+            {
+                __instance.Vessel.ClearAccumulatedForcesAndTorque();
+                return false;
+            }
+
+            return true;
         }
     }
 }

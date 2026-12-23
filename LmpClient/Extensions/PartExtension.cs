@@ -65,6 +65,28 @@ namespace LmpClient.Extensions
         }
 
         /// <summary>
+        /// Clears accumulated FlightIntegrator forces and torques on this part (and its RigidBodyPart if distinct).
+        /// Required for remote/immortal vessels whose FlightIntegrator is disabled so buffered forces/torques
+        /// do not accumulate unboundedly and fire in a single tick on coupling or lock takeover.
+        /// </summary>
+        public static void ClearAccumulatedForcesAndTorque(this Part part)
+        {
+            if (part == null) return;
+
+            part.forces?.Clear();
+            part.force.Zero();
+            part.torque.Zero();
+
+            var rbPart = part.RigidBodyPart;
+            if (rbPart != null && rbPart != part)
+            {
+                rbPart.forces?.Clear();
+                rbPart.force.Zero();
+                rbPart.torque.Zero();
+            }
+        }
+
+        /// <summary>
         /// Makes a part immortal based on the parameter
         /// </summary>
         public static void SetImmortal(this Part part, bool immortal)

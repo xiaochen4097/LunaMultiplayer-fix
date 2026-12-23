@@ -1,4 +1,5 @@
-﻿using LmpClient.Systems.TimeSync;
+﻿using LmpClient.Extensions;
+using LmpClient.Systems.TimeSync;
 using LmpCommon;
 using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
@@ -99,7 +100,16 @@ namespace LmpClient.Systems.VesselPositionSys.ExtensionMethods
                         part.rb.rotation = partRotation;
                         if (part.physicalSignificance == Part.PhysicalSignificance.FULL)
                             part.rb.position = part.partTransform.position;
+                        if (part.State != PartStates.DEAD)
+                            part.rb.angularVelocity = Vector3.zero;
                     }
+
+                    if (!vessel.packed && part.servoRb && part.State != PartStates.DEAD)
+                    {
+                        part.servoRb.angularVelocity = Vector3.zero;
+                    }
+
+                    part.ClearAccumulatedForcesAndTorque();
 
                     //We always need to set the part velocity (and it's rigidbody velocity)! Otherwise during dockings it won't be possible to dock
                     part.ResumeVelocity();
