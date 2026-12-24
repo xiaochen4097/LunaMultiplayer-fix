@@ -43,6 +43,12 @@ namespace LmpClient.Systems.SafetyBubble
 
         #region Public methods
 
+        public void RefreshPositions()
+        {
+            SpawnPoints.Clear();
+            FillUpPositions();
+        }
+
         /// <summary>
         /// Returns whether the given vessel is in a starting safety bubble or not.
         /// </summary>
@@ -143,8 +149,15 @@ namespace LmpClient.Systems.SafetyBubble
 
         private SpawnPointLocation GetSafetySpawnPoint(Vessel vessel)
         {
-            foreach (var point in SpawnPoints[vessel.mainBody.name])
+            if (vessel == null || vessel.mainBody == null || vessel.vesselTransform == null)
+                return null;
+
+            if (!SpawnPoints.TryGetValue(vessel.mainBody.name, out var bodySpawnPoints))
+                return null;
+
+            foreach (var point in bodySpawnPoints)
             {
+                if (point?.Body == null) continue;
                 if (Vector3d.Distance(vessel.vesselTransform.position, point.Position) < SettingsSystem.ServerSettings.SafetyBubbleDistance)
                 {
                     return point;
@@ -156,52 +169,72 @@ namespace LmpClient.Systems.SafetyBubble
 
         private void FillUpPositions()
         {
-            if (PSystemSetup.Instance == null) return;
-
-            var facilityLaunchSites = PSystemSetup.Instance.SpaceCenterFacilityLaunchSites;
-            if (facilityLaunchSites != null)
+            if (PSystemSetup.Instance != null)
             {
-                foreach (var launchsite in facilityLaunchSites)
+                var facilityLaunchSites = PSystemSetup.Instance.SpaceCenterFacilityLaunchSites;
+                if (facilityLaunchSites != null)
                 {
-                    if (launchsite?.hostBody == null) continue;
-
-                    if (!SpawnPoints.ContainsKey(launchsite.hostBody.name))
-                        SpawnPoints.Add(launchsite.hostBody.name, new List<SpawnPointLocation>());
-
-                    foreach (var spawnPoint in launchsite.spawnPoints)
+                    foreach (var launchsite in facilityLaunchSites)
                     {
-                        SpawnPoints[launchsite.hostBody.name].Add(new SpawnPointLocation(spawnPoint, launchsite.hostBody));
+                        if (launchsite?.hostBody == null || launchsite.spawnPoints == null) continue;
+
+                        if (!SpawnPoints.ContainsKey(launchsite.hostBody.name))
+                            SpawnPoints.Add(launchsite.hostBody.name, new List<SpawnPointLocation>());
+
+                        foreach (var spawnPoint in launchsite.spawnPoints)
+                        {
+                            if (spawnPoint == null) continue;
+                            SpawnPoints[launchsite.hostBody.name].Add(new SpawnPointLocation(spawnPoint, launchsite.hostBody));
+                        }
                     }
                 }
+
+                AddLaunchSites(PSystemSetup.Instance.StockLaunchSites);
+                AddLaunchSites(PSystemSetup.Instance.NonStockLaunchSites);
             }
 
-            var stockLaunchSites = PSystemSetup.Instance.StockLaunchSites;
-            if (stockLaunchSites != null)
+            // Include live SpaceCenter.Instance location so KSCSwitcher (RSS) relocated launch sites always get a safety bubble.
+            var spaceCenter = SpaceCenter.Instance;
+            if (spaceCenter != null && spaceCenter.cb != null)
             {
-                foreach (var launchsite in stockLaunchSites)
+                var cb = spaceCenter.cb;
+                if (!SpawnPoints.ContainsKey(cb.name))
+                    SpawnPoints.Add(cb.name, new List<SpawnPointLocation>());
+
+                var transform = spaceCenter.SpaceCenterTransform;
+                var altitude = transform != null ? cb.GetAltitude(transform.position) : cb.TerrainAltitude(spaceCenter.Latitude, spaceCenter.Longitude);
+                SpawnPoints[cb.name].Add(new SpawnPointLocation(transform, spaceCenter.Latitude, spaceCenter.Longitude, altitude, cb));
+            }
+        }
+
+        private void AddLaunchSites(IEnumerable<LaunchSite> launchSites)
+        {
+            if (launchSites == null) return;
+
+            foreach (var launchsite in launchSites)
+            {
+                if (launchsite?.Body == null || launchsite.spawnPoints == null) continue;
+
+                if (!SpawnPoints.ContainsKey(launchsite.Body.name))
+                    SpawnPoints.Add(launchsite.Body.name, new List<SpawnPointLocation>());
+
+                foreach (var spawnPoint in launchsite.spawnPoints)
                 {
-                    if (launchsite?.Body == null) continue;
-
-                    if (!SpawnPoints.ContainsKey(launchsite.Body.name))
-                        SpawnPoints.Add(launchsite.Body.name, new List<SpawnPointLocation>());
-
-                    foreach (var spawnPoint in launchsite.spawnPoints)
-                    {
-                        SpawnPoints[launchsite.Body.name].Add(new SpawnPointLocation(spawnPoint, launchsite.Body));
-                    }
+                    if (spawnPoint == null) continue;
+                    SpawnPoints[launchsite.Body.name].Add(new SpawnPointLocation(spawnPoint, launchsite.Body));
                 }
             }
         }
 
         private bool IsInSafetyBubble(double lat, double lon, double alt, int bodyIndex)
         {
-            if (bodyIndex < FlightGlobals.Bodies.Count)
+            if (FlightGlobals.Bodies != null && bodyIndex >= 0 && bodyIndex < FlightGlobals.Bodies.Count)
             {
                 var body = FlightGlobals.Bodies[bodyIndex];
                 if (body == null)
                     return false;
 
-                return IsInSafetyBubble(FlightGlobals.Bodies[bodyIndex].GetWorldSurfacePosition(lat, lon, alt), body);
+                return IsInSafetyBubble(body.GetWorldSurfacePosition(lat, lon, alt), body);
             }
 
             LunaLog.LogError($"Body index {bodyIndex} is out of range!");
@@ -218,11 +251,12 @@ namespace LmpClient.Systems.SafetyBubble
 
         private bool IsInSafetyBubble(Vector3d position, CelestialBody body)
         {
-            if (!SpawnPoints.ContainsKey(body.name))
+            if (body == null || !SpawnPoints.TryGetValue(body.name, out var bodySpawnPoints))
                 return false;
 
-            foreach (var spawnPoint in SpawnPoints[body.name])
+            foreach (var spawnPoint in bodySpawnPoints)
             {
+                if (spawnPoint?.Body == null) continue;
                 var distance = Vector3d.Distance(position, spawnPoint.Position);
                 if (distance < SettingsSystem.ServerSettings.SafetyBubbleDistance)
                 {

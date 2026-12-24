@@ -10,6 +10,7 @@ namespace LmpClient.Systems.VesselPositionSys
         {
             value.VesselId = msgData.VesselId;
             value.SubspaceId = msgData.SubspaceId;
+            value.BodyName = msgData.BodyName;
             value.BodyIndex = msgData.BodyIndex;
             value.HeightFromTerrain = msgData.HeightFromTerrain;
             value.PingSec = msgData.PingSec;

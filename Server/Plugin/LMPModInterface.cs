@@ -1,5 +1,6 @@
 using Server.Client;
 using Server.Log;
+using System;
 using System.Collections.Generic;
 
 namespace Server.Plugin
@@ -19,6 +20,17 @@ namespace Server.Plugin
 
         private static readonly object EventLock = new object();
 
+        public static bool HasModHandler(string modName)
+        {
+            if (string.IsNullOrEmpty(modName))
+                return false;
+
+            lock (EventLock)
+            {
+                return RegisteredMods.ContainsKey(modName);
+            }
+        }
+
         /// <summary>
         ///     Registers a mod handler function that will be called as soon as the message is received.
         /// </summary>
@@ -26,6 +38,9 @@ namespace Server.Plugin
         /// <param name="handlerFunction">Handler function.</param>
         public static bool RegisterModHandler(string modName, LmpMessageCallback handlerFunction)
         {
+            if (string.IsNullOrEmpty(modName) || handlerFunction == null)
+                return false;
+
             lock (EventLock)
             {
                 if (RegisteredMods.ContainsKey(modName))
@@ -46,6 +61,9 @@ namespace Server.Plugin
         /// <returns><c>true</c> if a mod handler was unregistered</returns>
         public static bool UnregisterModHandler(string modName)
         {
+            if (string.IsNullOrEmpty(modName))
+                return false;
+
             var unregistered = false;
             lock (EventLock)
             {
@@ -63,10 +81,23 @@ namespace Server.Plugin
         /// </summary>
         public static void OnModMessageReceived(ClientStructure client, string modName, byte[] modData, int numBytes)
         {
+            if (string.IsNullOrEmpty(modName))
+                return;
+
+            LmpMessageCallback handler;
             lock (EventLock)
             {
-                if (RegisteredMods.ContainsKey(modName))
-                    RegisteredMods[modName](client, modData, numBytes);
+                if (!RegisteredMods.TryGetValue(modName, out handler) || handler == null)
+                    return;
+            }
+
+            try
+            {
+                handler(client, modData, numBytes);
+            }
+            catch (Exception e)
+            {
+                LunaLog.Error($"Error in server mod handler for '{modName}': {e}");
             }
         }
     }

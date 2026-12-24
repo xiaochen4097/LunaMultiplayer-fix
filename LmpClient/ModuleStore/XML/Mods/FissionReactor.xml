@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<ModuleDefinition xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <Fields>
+        <FieldDefinition>
+            <FieldName>CurrentPowerPercent</FieldName>
+        </FieldDefinition>
+        <FieldDefinition>
+            <FieldName>CurrentSafetyOverride</FieldName>
+        </FieldDefinition>
+        <FieldDefinition>
+            <FieldName>CoreIntegrity</FieldName>
+            <MaxIntervalInMs>5000</MaxIntervalInMs>
+        </FieldDefinition>
+        <FieldDefinition>
+            <FieldName>AvailablePower</FieldName>
+            <MaxIntervalInMs>5000</MaxIntervalInMs>
+        </FieldDefinition>
+        <FieldDefinition>
+            <FieldName>TimewarpShutdown</FieldName>
+        </FieldDefinition>
+    </Fields>
+    <Methods>
+        <MethodDefinition>
+            <MethodName>RepairReactor</MethodName>
+        </MethodDefinition>
+    </Methods>
+</ModuleDefinition>

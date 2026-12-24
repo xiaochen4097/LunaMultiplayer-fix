@@ -12,6 +12,7 @@ namespace LmpCommon.Message.Data.Vessel
 
         public uint PartFlightId;
         public string ModuleName;
+        public ushort ModuleIndex;
         public string FieldName;
 
         public PartSyncFieldType FieldType;
@@ -19,6 +20,7 @@ namespace LmpCommon.Message.Data.Vessel
         public bool BoolValue;
         public int IntValue;
         public float FloatValue;
+        public string StrValue;
 
         public override VesselMessageType VesselMessageType => VesselMessageType.PartSyncUiField;
 
@@ -29,8 +31,9 @@ namespace LmpCommon.Message.Data.Vessel
             base.InternalSerialize(lidgrenMsg);
 
             lidgrenMsg.Write(PartFlightId);
-            lidgrenMsg.Write(ModuleName);
-            lidgrenMsg.Write(FieldName);
+            lidgrenMsg.Write(ModuleName ?? string.Empty);
+            lidgrenMsg.Write(ModuleIndex);
+            lidgrenMsg.Write(FieldName ?? string.Empty);
 
             lidgrenMsg.Write((byte)FieldType);
 
@@ -45,6 +48,9 @@ namespace LmpCommon.Message.Data.Vessel
                 case PartSyncFieldType.Float:
                     lidgrenMsg.Write(FloatValue);
                     break;
+                case PartSyncFieldType.String:
+                    lidgrenMsg.Write(StrValue ?? string.Empty);
+                    break;
                 default:
                     throw new ArgumentOutOfRangeException();
             }
@@ -56,6 +62,7 @@ namespace LmpCommon.Message.Data.Vessel
 
             PartFlightId = lidgrenMsg.ReadUInt32();
             ModuleName = lidgrenMsg.ReadString();
+            ModuleIndex = lidgrenMsg.ReadUInt16();
             FieldName = lidgrenMsg.ReadString();
 
             FieldType = (PartSyncFieldType)lidgrenMsg.ReadByte();
@@ -71,6 +78,9 @@ namespace LmpCommon.Message.Data.Vessel
                 case PartSyncFieldType.Float:
                     FloatValue = lidgrenMsg.ReadFloat();
                     break;
+                case PartSyncFieldType.String:
+                    StrValue = lidgrenMsg.ReadString();
+                    break;
                 default:
                     throw new ArgumentOutOfRangeException();
             }
@@ -78,7 +88,7 @@ namespace LmpCommon.Message.Data.Vessel
 
         internal override int InternalGetMessageSize()
         {
-            var msgSize = base.InternalGetMessageSize() + sizeof(uint) + ModuleName.GetByteCount() + FieldName.GetByteCount();
+            var msgSize = base.InternalGetMessageSize() + sizeof(uint) + (ModuleName ?? string.Empty).GetByteCount() + sizeof(ushort) + (FieldName ?? string.Empty).GetByteCount() + sizeof(byte);
 
             switch (FieldType)
             {
@@ -90,6 +100,9 @@ namespace LmpCommon.Message.Data.Vessel
                     break;
                 case PartSyncFieldType.Float:
                     msgSize += sizeof(float);
+                    break;
+                case PartSyncFieldType.String:
+                    msgSize += (StrValue ?? string.Empty).GetByteCount();
                     break;
                 default:
                     throw new ArgumentOutOfRangeException();

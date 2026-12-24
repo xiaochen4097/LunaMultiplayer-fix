@@ -19,6 +19,7 @@ namespace LmpClient.Systems.VesselPartSyncFieldSys
 
         public uint PartFlightId;
         public string ModuleName;
+        public ushort ModuleIndex;
         public string FieldName;
 
         public PartSyncFieldType FieldType;
@@ -48,7 +49,7 @@ namespace LmpClient.Systems.VesselPartSyncFieldSys
                 return;
 
             var part = vessel.protoVessel.GetProtoPart(PartFlightId);
-            var module = part?.FindProtoPartModuleInProtoPart(ModuleName);
+            var module = part?.FindProtoPartModuleInProtoPart(ModuleName, ModuleIndex);
             if (module != null)
             {
                 switch (FieldType)

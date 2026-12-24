@@ -13,6 +13,9 @@ namespace LmpClient.Systems.SafetyBubble
     {
         public void FlightReady()
         {
+            // Refresh spawn points on flight start so KSCSwitcher (RSS) / Kerbal Konstructs launch sites are current.
+            System.RefreshPositions();
+
             //Only show safety bubble text if safety bubble is active and player is spawning a new vessel
             if (VesselCommon.IsSpectating || FlightGlobals.ActiveVessel == null || !FlightGlobals.ActiveVessel.vesselSpawning || SettingsSystem.ServerSettings.SafetyBubbleDistance <= 0) return;
 

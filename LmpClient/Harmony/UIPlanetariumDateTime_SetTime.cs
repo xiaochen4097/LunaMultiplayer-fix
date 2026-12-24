@@ -23,12 +23,12 @@ namespace LmpClient.Harmony
         [HarmonyFinalizer]
         private static Exception Finalizer(Exception __exception)
         {
-            if (__exception is OverflowException && MainSystem.NetworkState >= ClientState.Connected)
+            if ((__exception is OverflowException || __exception is ArgumentOutOfRangeException) && MainSystem.NetworkState >= ClientState.Connected)
             {
                 if (!_overflowWarningLogged)
                 {
-                    LunaLog.LogWarning("[LMP]: KSP date formatter overflow suppressed: the server's game time " +
-                                       $"({Planetarium.GetUniversalTime():F0}s) exceeds int.MaxValue (~233 Kerbin years). " +
+                    LunaLog.LogWarning("[LMP]: KSP/RSS date formatter overflow suppressed: the server's game time " +
+                                       $"({Planetarium.GetUniversalTime():F0}s) exceeded the active date formatter range. " +
                                        "The in-game date display will not update while connected to this server.");
                     _overflowWarningLogged = true;
                 }

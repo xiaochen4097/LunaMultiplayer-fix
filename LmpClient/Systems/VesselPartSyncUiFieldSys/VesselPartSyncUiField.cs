@@ -18,6 +18,7 @@ namespace LmpClient.Systems.VesselPartSyncUiFieldSys
 
         public uint PartFlightId;
         public string ModuleName;
+        public ushort ModuleIndex;
         public string FieldName;
 
         public PartSyncFieldType FieldType;
@@ -25,6 +26,7 @@ namespace LmpClient.Systems.VesselPartSyncUiFieldSys
         public bool BoolValue;
         public int IntValue;
         public float FloatValue;
+        public string StrValue;
 
         #endregion
 
@@ -39,34 +41,54 @@ namespace LmpClient.Systems.VesselPartSyncUiFieldSys
             var part = vessel.protoVessel.GetProtoPart(PartFlightId);
             if (part != null)
             {
-                var module = part.FindProtoPartModuleInProtoPart(ModuleName);
+                var module = part.FindProtoPartModuleInProtoPart(ModuleName, ModuleIndex);
                 if (module != null)
                 {
-                    switch (FieldType)
+                    try
                     {
-                        case PartSyncFieldType.Boolean:
-                            module.moduleValues.SetValue(FieldName, BoolValue);
-                            if (module.moduleRef != null)
-                                module.moduleRef.Fields[FieldName].SetValue(BoolValue, module.moduleRef);
-                            PartModuleEvent.onPartModuleBoolFieldProcessed.Fire(module, FieldName, BoolValue);
-                            break;
-                        case PartSyncFieldType.Integer:
-                            module.moduleValues.SetValue(FieldName, IntValue);
-                            if (module.moduleRef != null)
-                                module.moduleRef.Fields[FieldName].SetValue(IntValue, module.moduleRef);
-                            PartModuleEvent.onPartModuleIntFieldProcessed.Fire(module, FieldName, IntValue);
-                            break;
-                        case PartSyncFieldType.Float:
-                            module.moduleValues.SetValue(FieldName, FloatValue);
-                            if (module.moduleRef != null)
-                                module.moduleRef.Fields[FieldName].SetValue(FloatValue, module.moduleRef);
-                            PartModuleEvent.onPartModuleFloatFieldProcessed.Fire(module, FieldName, FloatValue);
-                            break;
-                        default:
-                            throw new ArgumentOutOfRangeException();
+                        switch (FieldType)
+                        {
+                            case PartSyncFieldType.Boolean:
+                                module.moduleValues.SetValue(FieldName, BoolValue);
+                                TrySetLiveField(module, FieldName, BoolValue);
+                                PartModuleEvent.onPartModuleBoolFieldProcessed.Fire(module, FieldName, BoolValue);
+                                break;
+                            case PartSyncFieldType.Integer:
+                                module.moduleValues.SetValue(FieldName, IntValue);
+                                TrySetLiveField(module, FieldName, IntValue);
+                                PartModuleEvent.onPartModuleIntFieldProcessed.Fire(module, FieldName, IntValue);
+                                break;
+                            case PartSyncFieldType.Float:
+                                module.moduleValues.SetValue(FieldName, FloatValue);
+                                TrySetLiveField(module, FieldName, FloatValue);
+                                PartModuleEvent.onPartModuleFloatFieldProcessed.Fire(module, FieldName, FloatValue);
+                                break;
+                            case PartSyncFieldType.String:
+                                var strVal = StrValue ?? string.Empty;
+                                module.moduleValues.SetValue(FieldName, strVal);
+                                TrySetLiveField(module, FieldName, strVal);
+                                PartModuleEvent.onPartModuleStringFieldProcessed.Fire(module, FieldName, strVal);
+                                break;
+                            default:
+                                throw new ArgumentOutOfRangeException();
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        LunaLog.LogWarning($"[LMP]: Failed to apply synced UI field '{FieldName}' on {ModuleName}#{ModuleIndex} (part {PartFlightId}): {e.Message}");
                     }
                 }
             }
+        }
+
+        private static void TrySetLiveField(ProtoPartModuleSnapshot module, string fieldName, object value)
+        {
+            var liveModule = module?.moduleRef;
+            if (liveModule == null || liveModule.Fields == null) return;
+
+            var field = liveModule.Fields[fieldName];
+            if (field != null)
+                field.SetValue(value, liveModule);
         }
     }
 }

@@ -177,17 +177,23 @@ namespace LmpClient.Systems.Scenario
 
         internal static bool IsScenarioIgnoredForSend(string scenarioType)
         {
+            if (string.IsNullOrEmpty(scenarioType)) return true;
             if (IgnoredScenarios.IgnoreSend.Contains(scenarioType)) return true;
             if (string.Equals(scenarioType, IgnoredScenarios.CustomWaypointsScenarioName, StringComparison.OrdinalIgnoreCase))
                 return !SettingsSystem.ServerSettings.SyncCustomWaypoints;
+            if (SettingsSystem.ServerSettings.IgnoredScenarios != null && SettingsSystem.ServerSettings.IgnoredScenarios.Contains(scenarioType))
+                return true;
             return false;
         }
 
         internal static bool IsScenarioIgnoredForReceive(string scenarioType)
         {
+            if (string.IsNullOrEmpty(scenarioType)) return true;
             if (IgnoredScenarios.IgnoreReceive.Contains(scenarioType)) return true;
             if (string.Equals(scenarioType, IgnoredScenarios.CustomWaypointsScenarioName, StringComparison.OrdinalIgnoreCase))
                 return !SettingsSystem.ServerSettings.SyncCustomWaypoints;
+            if (SettingsSystem.ServerSettings.IgnoredScenarios != null && SettingsSystem.ServerSettings.IgnoredScenarios.Contains(scenarioType))
+                return true;
             return false;
         }
 

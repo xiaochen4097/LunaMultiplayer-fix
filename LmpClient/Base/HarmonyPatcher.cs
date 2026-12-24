@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Reflection;
+using LmpClient.Extensions;
 using LmpClient.Harmony;
+using LmpCommon.Enums;
 namespace LmpClient.Base
 {
     public static class HarmonyPatcher
@@ -33,6 +35,62 @@ namespace LmpClient.Base
         {
             SuppressClickThroughBlockerPopup();
             PatchContractPreLoader();
+            PatchModularFlightIntegrator();
+        }
+
+        /// <summary>
+        /// Patches <c>ModularFlightIntegrator.FixedUpdate</c> and <c>Update</c> (used by FAR, Kopernicus,
+        /// RealHeat, DeadlyReentry) with the same immortal-vessel skip guard as stock <see cref="FlightIntegrator"/>.
+        /// ModularFlightIntegrator overrides <c>FixedUpdate()</c>, so attribute patches on the base class do not
+        /// intercept its overridden body.
+        /// </summary>
+        private static void PatchModularFlightIntegrator()
+        {
+            try
+            {
+                var mfiType = HarmonyLib.AccessTools.TypeByName("ModularFlightIntegrator.ModularFlightIntegrator");
+                if (mfiType == null)
+                    return;
+
+                const BindingFlags declaredInstance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+                var prefix = new HarmonyLib.HarmonyMethod(typeof(HarmonyPatcher), nameof(SkipImmortalFlightIntegrator));
+                var patchedCount = 0;
+
+                var fixedUpdate = mfiType.GetMethod("FixedUpdate", declaredInstance, null, Type.EmptyTypes, null);
+                if (fixedUpdate != null)
+                {
+                    HarmonyInstance.Patch(fixedUpdate, prefix: prefix);
+                    patchedCount++;
+                }
+
+                var update = mfiType.GetMethod("Update", declaredInstance, null, Type.EmptyTypes, null);
+                if (update != null)
+                {
+                    HarmonyInstance.Patch(update, prefix: prefix);
+                    patchedCount++;
+                }
+
+                if (patchedCount > 0)
+                    LunaLog.Log($"[LMP]: Patched ModularFlightIntegrator ({patchedCount} lifecycle method(s)) for immortal vessel protection.");
+            }
+            catch (Exception e)
+            {
+                LunaLog.LogWarning($"[LMP]: Could not patch ModularFlightIntegrator: {e.Message}");
+            }
+        }
+
+        private static bool SkipImmortalFlightIntegrator(FlightIntegrator __instance)
+        {
+            if (MainSystem.NetworkState < ClientState.Connected) return true;
+            if (__instance == null || __instance.Vessel == null || __instance.Vessel == FlightGlobals.ActiveVessel) return true;
+
+            if (__instance.Vessel.IsImmortal())
+            {
+                __instance.Vessel.ClearAccumulatedForcesAndTorque();
+                return false;
+            }
+
+            return true;
         }
 
         /// <summary>

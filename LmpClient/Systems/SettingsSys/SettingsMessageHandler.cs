@@ -4,7 +4,9 @@ using LmpClient.Base.Interface;
 using LmpCommon.Enums;
 using LmpCommon.Message.Data.Settings;
 using LmpCommon.Message.Interface;
+using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 
 namespace LmpClient.Systems.SettingsSys
 {
@@ -36,6 +38,17 @@ namespace LmpClient.Systems.SettingsSys
             SettingsSystem.ServerSettings.MinCraftLibraryRequestIntervalMs = msgData.MinCraftLibraryRequestIntervalMs;
             SettingsSystem.ServerSettings.PrintMotdInChat = msgData.PrintMotdInChat;
             SettingsSystem.ServerSettings.SyncCustomWaypoints = msgData.SyncCustomWaypoints;
+            var ignoredScenarios = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (msgData.IgnoredScenarios != null)
+            {
+                for (var i = 0; i < msgData.IgnoredScenarios.Length; i++)
+                {
+                    var name = msgData.IgnoredScenarios[i];
+                    if (!string.IsNullOrWhiteSpace(name))
+                        ignoredScenarios.Add(name.Trim());
+                }
+            }
+            SettingsSystem.ServerSettings.IgnoredScenarios = ignoredScenarios;
 
             SettingsSystem.ServerSettings.ServerParameters =
                 GameParameters.GetDefaultParameters(

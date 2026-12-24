@@ -18,6 +18,7 @@ namespace LmpClient.Systems.VesselPartSyncCallSys
 
         public uint PartFlightId;
         public string ModuleName;
+        public ushort ModuleIndex;
         public string MethodName;
 
         #endregion
@@ -33,13 +34,30 @@ namespace LmpClient.Systems.VesselPartSyncCallSys
             var part = vessel.protoVessel.GetProtoPart(PartFlightId);
             if (part != null)
             {
-                var module = part.FindProtoPartModuleInProtoPart(ModuleName);
-                if (module != null)
+                var module = part.FindProtoPartModuleInProtoPart(ModuleName, ModuleIndex);
+                if (module != null && module.moduleRef != null)
                 {
-                    if (module.moduleRef != null)
+                    try
                     {
-                        module.moduleRef.GetType().GetMethod(MethodName, AccessTools.all)?.Invoke(module.moduleRef, null);
+                        // Prefer KSP's BaseEvent lookup first so [KSPEvent(name = "...")] aliases whose event name
+                        // differs from the C# method name (e.g. ProceduralFairingDecoupler "Jettison" -> OnJettisonFairing)
+                        // dispatch reliably.
+                        var baseEvent = module.moduleRef.Events?[MethodName];
+                        if (baseEvent != null)
+                        {
+                            baseEvent.Invoke();
+                        }
+                        else
+                        {
+                            var method = module.moduleRef.GetType().GetMethod(MethodName, AccessTools.all, null, Type.EmptyTypes, null);
+                            method?.Invoke(module.moduleRef, null);
+                        }
+
                         PartModuleEvent.onPartModuleMethodProcessed.Fire(module, MethodName);
+                    }
+                    catch (Exception e)
+                    {
+                        LunaLog.LogWarning($"[LMP]: Failed to invoke synced method '{MethodName}' on {ModuleName}#{ModuleIndex} (part {PartFlightId}): {e.Message}");
                     }
                 }
             }

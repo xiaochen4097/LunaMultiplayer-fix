@@ -13,16 +13,19 @@ namespace LmpClient.ModuleStore.Patching
 {
     public class FieldChangeTranspiler
     {
+        private static readonly MethodInfo StringEqualsMethod = AccessTools.Method(typeof(string), nameof(string.Equals), new[] { typeof(string), typeof(string) });
+        private static readonly MethodInfo ObjectEqualsMethod = AccessTools.Method(typeof(object), nameof(object.Equals), new[] { typeof(object), typeof(object) });
+
         private readonly ModuleDefinition _definition;
         private readonly ILGenerator _generator;
         private readonly MethodBase _originalMethod;
         private readonly List<CodeInstruction> _codes;
+        private readonly List<FieldInfo> _resolvedFields = new List<FieldInfo>();
 
         /// <summary>
-        /// We create local vars to store the values of the tracked fields. Those local vars will have an index to identify them.
-        /// Here we store the KEY-FIELD so we can access them easily
+        /// Maps each resolved field index (0.._resolvedFields.Count - 1) to its backup local variable builder.
         /// </summary>
-        private readonly Dictionary<int, int> _fieldIndexToLocalVarDictionary = new Dictionary<int, int>();
+        private readonly List<LocalBuilder> _backupLocals = new List<LocalBuilder>();
 
         private int LastIndex => _codes.Count - 1;
 
@@ -32,12 +35,31 @@ namespace LmpClient.ModuleStore.Patching
         public FieldChangeTranspiler(ILGenerator generator,
             MethodBase originalMethod, List<CodeInstruction> codes)
         {
-            _definition = FieldModuleStore.CustomizedModuleBehaviours[originalMethod.DeclaringType.Name];
+            if (originalMethod?.DeclaringType != null)
+                FieldModuleStore.CustomizedModuleBehaviours.TryGetValue(originalMethod.DeclaringType.Name, out _definition);
+
             _generator = generator;
             _originalMethod = originalMethod;
             _codes = codes;
 
-            _fieldIndexToLocalVarDictionary.Clear();
+            if (_definition?.Fields != null && _originalMethod?.DeclaringType != null)
+            {
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var fieldDef in _definition.Fields)
+                {
+                    if (fieldDef == null || string.IsNullOrEmpty(fieldDef.FieldName) || !seen.Add(fieldDef.FieldName))
+                        continue;
+
+                    var field = AccessTools.Field(_originalMethod.DeclaringType, fieldDef.FieldName);
+                    if (field == null || field.IsStatic)
+                    {
+                        LunaLog.LogWarning($"[LMP]: Field '{fieldDef.FieldName}' not found as instance field in module {_originalMethod.DeclaringType.Name}; skipping.");
+                        continue;
+                    }
+
+                    _resolvedFields.Add(field);
+                }
+            }
         }
 
         /// <summary>
@@ -46,6 +68,9 @@ namespace LmpClient.ModuleStore.Patching
         /// </summary>
         public IEnumerable<CodeInstruction> Transpile()
         {
+            if (_resolvedFields.Count == 0 || _codes == null || _codes.Count == 0 || _codes[_codes.Count - 1].opcode != OpCodes.Ret)
+                return _codes;
+
             TranspileBackupFields();
             TranspileEvaluations();
 
@@ -54,230 +79,189 @@ namespace LmpClient.ModuleStore.Patching
 
         /// <summary>
         /// Here we make a backup of all the tracked fields at the BEGINNING of the function.
-        /// Ex: 
-        /// public void MyFunction()
-        /// {
-        ///     String backupField1 = TrackedField1;
-        ///     Int backupField2 = TrackedField2;
-        ///     Bool backupField3 = TrackedField3;
-        /// 
-        ///     ----- Function Code------
-        /// } 
         /// </summary>
         private void TranspileBackupFields()
         {
-            var fields = _definition.Fields.ToList();
-            for (var i = 0; i < fields.Count; i++)
+            for (var i = 0; i < _resolvedFields.Count; i++)
             {
-                var field = AccessTools.Field(_originalMethod.DeclaringType, fields[i].FieldName);
-                if (field == null)
-                {
-                    LunaLog.LogError($"Field {fields[i].FieldName} not found in module {_originalMethod.DeclaringType}");
-                    continue;
-                }
-
-                //Here we declare a local var to store the OLD value of the field that we are tracking
+                var field = _resolvedFields[i];
                 var localVar = _generator.DeclareLocal(field.FieldType);
-                _fieldIndexToLocalVarDictionary.Add(i, localVar.LocalIndex);
+                _backupLocals.Add(localVar);
 
                 _codes.Insert(0, new CodeInstruction(OpCodes.Ldarg_0));
                 _codes.Insert(1, new CodeInstruction(OpCodes.Ldfld, field));
-
-                switch (_fieldIndexToLocalVarDictionary[i])
-                {
-                    case 0:
-                        _codes.Insert(2, new CodeInstruction(OpCodes.Stloc_0));
-                        break;
-                    case 1:
-                        _codes.Insert(2, new CodeInstruction(OpCodes.Stloc_1));
-                        break;
-                    case 2:
-                        _codes.Insert(2, new CodeInstruction(OpCodes.Stloc_2));
-                        break;
-                    case 3:
-                        _codes.Insert(2, new CodeInstruction(OpCodes.Stloc_3));
-                        break;
-                    default:
-                        _codes.Insert(2, new CodeInstruction(OpCodes.Stloc_S, _fieldIndexToLocalVarDictionary[i]));
-                        break;
-                }
+                _codes.Insert(2, CreateStloc(localVar));
             }
         }
 
-        /// Here we make a comparison and we trigger a field when the new values are different.
-        /// Example: 
-        /// public void MyFunction()
-        /// {
-        ///     ----- Fields declared before ----
-        /// 
-        ///     ----- Function Code------
-        /// 
-        ///     if (TrackedField1 != backupField1)
-        ///         PartModuleEvent.onPartModuleStringFieldChanged.Fire();
-        ///     if (TrackedField2 != backupField2)
-        ///         PartModuleEvent.onPartModuleIntFieldChanged.Fire();
-        ///     if (TrackedField3 != backupField3)
-        ///         PartModuleEvent.onPartModuleBoolFieldChanged.Fire();
-        /// } 
         private void TranspileEvaluations()
         {
             var startComparisonInstructions = new List<CodeInstruction>();
             var jmpInstructions = new List<CodeInstruction>();
 
-            var fields = _definition.Fields.DistinctBy(f=> f.FieldName).ToList();
-            for (var i = 0; i < fields.Count; i++)
+            for (var i = 0; i < _resolvedFields.Count; i++)
             {
-                var field = AccessTools.Field(_originalMethod.DeclaringType, fields[i].FieldName);
-                if (field == null) continue;
+                var field = _resolvedFields[i];
+                var backupLocal = _backupLocals[i];
+                var fieldType = field.FieldType;
 
-                var evaluationVar = _generator.DeclareLocal(typeof(bool));
+                var startInstruction = CreateLdloc(backupLocal);
+                _codes.Insert(LastIndex, startInstruction);
 
-                //We write the comparision and the triggering of the event at the bottom
-                switch (_fieldIndexToLocalVarDictionary[i])
-                {
-                    case 0:
-                        _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldloc_0));
-                        break;
-                    case 1:
-                        _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldloc_1));
-                        break;
-                    case 2:
-                        _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldloc_2));
-                        break;
-                    case 3:
-                        _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldloc_3));
-                        break;
-                    default:
-                        _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldloc_S, _fieldIndexToLocalVarDictionary[i]));
-                        break;
-                }
-
-                //If we are inserting the first field, redirect all the "returns" towards this instruction so we always do the comparison checks
+                // If we are inserting the first field, redirect all existing returns toward this check so every exit path runs the checks.
                 if (i == 0)
                 {
-                    RedirectExistingReturns(_codes);
+                    RedirectExistingReturns(_codes, startInstruction);
                 }
                 else
                 {
-                    startComparisonInstructions.Add(_codes[_codes.Count - 2]);
+                    startComparisonInstructions.Add(startInstruction);
                 }
 
-                //Here we generate the comparison between the fields.
-                if (field.FieldType == typeof(Quaternion))
+                // Emit type-safe inequality check leaving bool (true if changed) on top of the stack.
+                if (fieldType == typeof(Quaternion))
                 {
                     _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldarg_0));
                     _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldfld, field));
                     _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(Quaternion), "op_Inequality")));
                 }
-                else if(field.FieldType == typeof(Vector2))
+                else if (fieldType == typeof(Vector2))
                 {
                     _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldarg_0));
                     _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldfld, field));
                     _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(Vector2), "op_Inequality")));
                 }
-                else if (field.FieldType == typeof(Vector3))
+                else if (fieldType == typeof(Vector3))
                 {
                     _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldarg_0));
                     _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldfld, field));
                     _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(Vector3), "op_Inequality")));
                 }
-                else
+                else if (fieldType == typeof(string))
                 {
-                    //Bear in mind that we use the "ceq" opcode so the comparison that IL do is
-                    // a "==" instead of a "!="
+                    _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldarg_0));
+                    _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldfld, field));
+                    _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Call, StringEqualsMethod));
+                    _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldc_I4_0));
+                    _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ceq));
+                }
+                else if (fieldType.IsPrimitive || fieldType.IsEnum)
+                {
                     _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldarg_0));
                     _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldfld, field));
                     _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ceq));
                     _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldc_I4_0));
                     _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ceq));
                 }
-                
-                //Here we store the result of the comparison between the fields.
-                switch (evaluationVar.LocalIndex)
+                else if (fieldType.IsValueType)
                 {
-                    case 0:
-                        _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Stloc_0));
-                        _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldloc_0));
-                        break;
-                    case 1:
-                        _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Stloc_1));
-                        _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldloc_1));
-                        break;
-                    case 2:
-                        _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Stloc_2));
-                        _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldloc_2));
-                        break;
-                    case 3:
-                        _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Stloc_3));
-                        _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldloc_3));
-                        break;
-                    default:
-                        _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Stloc_S, evaluationVar.LocalIndex));
-                        _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldloc_S, evaluationVar.LocalIndex));
-                        break;
+                    _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Box, fieldType));
+                    _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldarg_0));
+                    _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldfld, field));
+                    _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Box, fieldType));
+                    _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Call, ObjectEqualsMethod));
+                    _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldc_I4_0));
+                    _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ceq));
+                }
+                else
+                {
+                    _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldarg_0));
+                    _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldfld, field));
+                    _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Call, ObjectEqualsMethod));
+                    _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldc_I4_0));
+                    _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ceq));
                 }
 
-                //If we are in the last field then return to the last "ret" of the function so we return
-                //and exit the function in case the comparison gives us a false result (remember that we are using a == comparison)
-                if (i == fields.Count - 1)
+                // Always use long-form Brfalse to avoid short-branch overflow on large mod methods.
+                if (i == _resolvedFields.Count - 1)
                 {
                     if (!_codes[LastIndex].labels.Any())
                     {
                         _codes[LastIndex].labels.Add(_generator.DefineLabel());
                     }
-                    _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Brfalse_S, _codes[LastIndex].labels[0]));
+                    _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Brfalse, _codes[LastIndex].labels[0]));
                 }
                 else
                 {
-                    //In case the result is false and we're not in the last field, jump to the next instruction
-                    //We will add the label that it must jump later on in the FixFallbackInstructions method
-                    var jmpInstruction = new CodeInstruction(OpCodes.Brfalse_S);
+                    var jmpInstruction = new CodeInstruction(OpCodes.Brfalse);
                     _codes.Insert(LastIndex, jmpInstruction);
                     jmpInstructions.Add(jmpInstruction);
                 }
 
-                LoadFunctionByFieldType(field.FieldType);
+                LoadFunctionByFieldType(fieldType);
 
-                //Here we store the field.Name value for the PartModuleEvent.onPartModuleXXXFieldChanged.Fire() parameter
+                // Push arguments for PartModuleEvent.onPartModuleXXXFieldChanged.Fire(this, fieldName, newValue[, enumStr])
                 _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldarg_0));
                 _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldstr, field.Name));
                 _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldarg_0));
                 _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldfld, field));
 
-                if (field.FieldType.IsEnum)
+                if (fieldType.IsEnum)
                 {
-                    //For enums we must do the call of the "ToString()"
+                    var underlying = Enum.GetUnderlyingType(fieldType);
+                    if (underlying == typeof(long) || underlying == typeof(ulong))
+                        _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Conv_I4));
+
+                    // For enums we also pass the enum's string name via constrained virtual ToString()
                     _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldarg_0));
                     _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Ldflda, field));
-                    _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Constrained, field.FieldType));
+                    _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Constrained, fieldType));
                     _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Callvirt, AccessTools.Method(typeof(object), "ToString")));
                 }
+                else if (fieldType.IsValueType && !IsKnownTypedEventField(fieldType))
+                {
+                    // Box custom value types before passing to EventData<PartModule, string, object>.Fire
+                    _codes.Insert(LastIndex, new CodeInstruction(OpCodes.Box, fieldType));
+                }
 
-                CallFunctionByFieldType(field.FieldType);
+                CallFunctionByFieldType(fieldType);
             }
 
             FixFallbackInstructions(startComparisonInstructions, jmpInstructions);
         }
 
-        /// <summary>
-        /// Now we must fix all the instructions when the if's fail
-        /// Example:
-        /// public void MyFunction()
-        /// {
-        ///     ----- Fields declared before ----
-        /// 
-        ///     ----- Function Code------
-        /// 
-        ///     if (TrackedField1 != backupField1) -----> If it fails it must get a GOTO "if (TrackedField2 != backupField2)"
-        ///         PartModuleEvent.onPartModuleStringFieldChanged.Fire();
-        /// 
-        ///     if (TrackedField2 != backupField2) -----> If it fails it must get a GOTO "if (TrackedField3 != backupField3)"
-        ///         PartModuleEvent.onPartModuleIntFieldChanged.Fire();
-        /// 
-        ///     if (TrackedField3 != backupField3) -----> This one already jumps to the last ret of the function
-        ///         PartModuleEvent.onPartModuleBoolFieldChanged.Fire();
-        /// } 
-        /// </summary>
+        private static bool IsKnownTypedEventField(Type fieldType)
+        {
+            return fieldType == typeof(bool)
+                   || fieldType == typeof(short)
+                   || fieldType == typeof(ushort)
+                   || fieldType == typeof(int)
+                   || fieldType == typeof(uint)
+                   || fieldType == typeof(float)
+                   || fieldType == typeof(long)
+                   || fieldType == typeof(ulong)
+                   || fieldType == typeof(double)
+                   || fieldType == typeof(string)
+                   || fieldType == typeof(Quaternion)
+                   || fieldType == typeof(Vector2)
+                   || fieldType == typeof(Vector3)
+                   || fieldType.IsEnum;
+        }
+
+        private static CodeInstruction CreateStloc(LocalBuilder localVar)
+        {
+            switch (localVar.LocalIndex)
+            {
+                case 0: return new CodeInstruction(OpCodes.Stloc_0);
+                case 1: return new CodeInstruction(OpCodes.Stloc_1);
+                case 2: return new CodeInstruction(OpCodes.Stloc_2);
+                case 3: return new CodeInstruction(OpCodes.Stloc_3);
+                default: return new CodeInstruction(OpCodes.Stloc, localVar);
+            }
+        }
+
+        private static CodeInstruction CreateLdloc(LocalBuilder localVar)
+        {
+            switch (localVar.LocalIndex)
+            {
+                case 0: return new CodeInstruction(OpCodes.Ldloc_0);
+                case 1: return new CodeInstruction(OpCodes.Ldloc_1);
+                case 2: return new CodeInstruction(OpCodes.Ldloc_2);
+                case 3: return new CodeInstruction(OpCodes.Ldloc_3);
+                default: return new CodeInstruction(OpCodes.Ldloc, localVar);
+            }
+        }
+
         private void FixFallbackInstructions(List<CodeInstruction> startComparisonInstructions, List<CodeInstruction> jmpInstructions)
         {
             for (var i = 0; i < startComparisonInstructions.Count; i++)
@@ -288,52 +272,46 @@ namespace LmpClient.ModuleStore.Patching
             }
         }
 
-        /// <summary>
-        /// Here we redirect all the "Returns" that the function might have so they point to the first comparison
-        /// Example: 
-        /// public void MyFunction()
-        /// {
-        ///     String backupField1 = TrackedField1;
-        ///     Int backupField2 = TrackedField2;
-        ///     Bool backupField3 = TrackedField3;
-        /// 
-        ///     ----- Function Code------
-        ///     return; ---------------------> This becomes a kind of "GOTO: if (TrackedField1 != backupField1)"
-        ///     ----- Function Code------
-        /// 
-        ///     if (TrackedField1 != backupField1)
-        ///         PartModuleEvent.onPartModuleStringFieldChanged.Fire();
-        ///     if (TrackedField2 != backupField2)
-        ///         PartModuleEvent.onPartModuleIntFieldChanged.Fire();
-        ///     if (TrackedField3 != backupField3)
-        ///         PartModuleEvent.onPartModuleBoolFieldChanged.Fire();
-        /// } 
-        /// </summary>
-        private void RedirectExistingReturns(List<CodeInstruction> codes)
+        private void RedirectExistingReturns(List<CodeInstruction> codes, CodeInstruction firstCheckInstruction)
         {
-            //Store the instruction we just added as we must redirect all the returns that the method already had towards this line
             var firstCheck = _generator.DefineLabel();
-            codes[codes.Count - 2].labels.Add(firstCheck);
+            firstCheckInstruction.labels.Add(firstCheck);
 
-            //This is the last "ret" that every function has
             var lastReturnInstructionLabels = codes.Last().labels;
 
-            //Skip the last "ret" of the function as otherwise we will get an endless loop
-            for (var i = 0; i < codes.Count - 1; i++)
+            // Skip the last "ret" of the function and the newly inserted firstCheckInstruction.
+            for (var i = 0; i < codes.Count - 2; i++)
             {
-                //IF the code is a "return" then change it for a break and go to the first check
                 if (codes[i].opcode == OpCodes.Ret)
                 {
                     codes[i].opcode = OpCodes.Br;
                     codes[i].operand = firstCheck;
                 }
-
-                //Whatever the opcode is, if it ends up in last instruction, redirect it to the first check
-                if (codes[i].operand is Label lbl && lastReturnInstructionLabels.Contains(lbl))
+                else if (codes[i].operand is Label lbl && lastReturnInstructionLabels.Contains(lbl))
                 {
+                    codes[i].opcode = PromoteShortBranch(codes[i].opcode);
                     codes[i].operand = firstCheck;
                 }
             }
+        }
+
+        private static OpCode PromoteShortBranch(OpCode opcode)
+        {
+            if (opcode == OpCodes.Br_S) return OpCodes.Br;
+            if (opcode == OpCodes.Brfalse_S) return OpCodes.Brfalse;
+            if (opcode == OpCodes.Brtrue_S) return OpCodes.Brtrue;
+            if (opcode == OpCodes.Leave_S) return OpCodes.Leave;
+            if (opcode == OpCodes.Beq_S) return OpCodes.Beq;
+            if (opcode == OpCodes.Bne_Un_S) return OpCodes.Bne_Un;
+            if (opcode == OpCodes.Bge_S) return OpCodes.Bge;
+            if (opcode == OpCodes.Bge_Un_S) return OpCodes.Bge_Un;
+            if (opcode == OpCodes.Bgt_S) return OpCodes.Bgt;
+            if (opcode == OpCodes.Bgt_Un_S) return OpCodes.Bgt_Un;
+            if (opcode == OpCodes.Ble_S) return OpCodes.Ble;
+            if (opcode == OpCodes.Ble_Un_S) return OpCodes.Ble_Un;
+            if (opcode == OpCodes.Blt_S) return OpCodes.Blt;
+            if (opcode == OpCodes.Blt_Un_S) return OpCodes.Blt_Un;
+            return opcode;
         }
 
         /// <summary>

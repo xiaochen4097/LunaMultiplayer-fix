@@ -1,5 +1,7 @@
 using LunaConfigNode;
 using LunaConfigNode.CfgNode;
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 
@@ -7,6 +9,17 @@ namespace Server.System.Vessel.Classes
 {
     public class Part
     {
+        private static readonly HashSet<string> KnownPartNodes = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "MODULE",
+            "RESOURCE",
+            "EVENTS",
+            "ACTIONS",
+            "EFFECTS",
+            "PARTDATA",
+            "VESSELNAMING"
+        };
+
         public MixedCollection<string, string> Fields;
         public MixedCollection<string, ConfigNode> Modules;
         public MixedCollection<string, ConfigNode> Resources;
@@ -15,6 +28,7 @@ namespace Server.System.Vessel.Classes
         public ConfigNode Effects;
         public ConfigNode Partdata;
         public ConfigNode VesselNaming;
+        public List<ConfigNode> ExtraNodes;
 
         public Part(ConfigNode cfgNode)
         {
@@ -27,11 +41,33 @@ namespace Server.System.Vessel.Classes
             Effects = cfgNode.GetNode("EFFECTS")?.Value;
             Partdata = cfgNode.GetNode("PARTDATA")?.Value;
             VesselNaming = cfgNode.GetNode("VESSELNAMING")?.Value;
+            ExtraNodes = cfgNode.GetAllNodes()
+                .Where(n => n != null && !KnownPartNodes.Contains(n.Name))
+                .ToList();
         }
 
         public ConfigNode GetSingleModule(string moduleName)
         {
-            return Modules.GetSingle(moduleName)?.Value;
+            return GetModule(moduleName, 0);
+        }
+
+        public ConfigNode GetModule(string moduleName, int moduleIndex = 0)
+        {
+            if (string.IsNullOrEmpty(moduleName) || moduleIndex < 0)
+                return null;
+
+            var matchIndex = 0;
+            foreach (var module in Modules.GetAll())
+            {
+                if (string.Equals(module.Key, moduleName, StringComparison.Ordinal))
+                {
+                    if (matchIndex == moduleIndex)
+                        return module.Value;
+                    matchIndex++;
+                }
+            }
+
+            return null;
         }
 
         public override string ToString()
@@ -58,6 +94,15 @@ namespace Server.System.Vessel.Classes
             }
 
             if (VesselNaming != null) builder.AppendLine(CfgNodeWriter.WriteConfigNode(VesselNaming));
+
+            if (ExtraNodes != null)
+            {
+                foreach (var extraNode in ExtraNodes)
+                {
+                    if (extraNode != null)
+                        builder.AppendLine(CfgNodeWriter.WriteConfigNode(extraNode));
+                }
+            }
 
             CfgNodeWriter.FinishNode(1, builder);
 

@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<ModuleDefinition xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <Fields>
+        <FieldDefinition>
+            <FieldName>ignited</FieldName>
+        </FieldDefinition>
+        <FieldDefinition>
+            <FieldName>ignitions</FieldName>
+        </FieldDefinition>
+        <FieldDefinition>
+            <FieldName>calculatedResiduals</FieldName>
+            <MaxIntervalInMs>2000</MaxIntervalInMs>
+        </FieldDefinition>
+    </Fields>
+</ModuleDefinition>

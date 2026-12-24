@@ -1,6 +1,7 @@
 using LunaConfigNode;
 using LunaConfigNode.CfgNode;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 
@@ -8,6 +9,19 @@ namespace Server.System.Vessel.Classes
 {
     public class Vessel
     {
+        private static readonly HashSet<string> KnownVesselNodes = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "PART",
+            "ORBIT",
+            "ACTIONGROUPS",
+            "DISCOVERY",
+            "FLIGHTPLAN",
+            "TARGET",
+            "WAYPOINT",
+            "CTRLSTATE",
+            "VESSELMODULES"
+        };
+
         public MixedCollection<string, string> Fields;
         public MixedCollection<uint, Part> Parts;
         public MixedCollection<string, string> Orbit;
@@ -19,6 +33,7 @@ namespace Server.System.Vessel.Classes
         public readonly ConfigNode Waypoint;
         public readonly ConfigNode CtrlState;
         public readonly ConfigNode VesselModules;
+        public readonly List<ConfigNode> ExtraNodes;
 
         private static ConfigNode ParseVesselConfigNode(string vesselText)
         {
@@ -52,6 +67,9 @@ namespace Server.System.Vessel.Classes
             Waypoint = cfgNode.GetNodes("WAYPOINT").FirstOrDefault()?.Value;
             CtrlState = cfgNode.GetNodes("CTRLSTATE").FirstOrDefault()?.Value;
             VesselModules = cfgNode.GetNodes("VESSELMODULES").FirstOrDefault()?.Value;
+            ExtraNodes = cfgNode.GetAllNodes()
+                .Where(n => n != null && !KnownVesselNodes.Contains(n.Name))
+                .ToList();
         }
 
         public Vessel(string vesselText) : this(ParseVesselConfigNode(vesselText)) { }
@@ -104,6 +122,15 @@ namespace Server.System.Vessel.Classes
             if (Waypoint != null) builder.AppendLine(CfgNodeWriter.WriteConfigNode(Waypoint));
             if (CtrlState != null) builder.AppendLine(CfgNodeWriter.WriteConfigNode(CtrlState));
             if (VesselModules != null) builder.AppendLine(CfgNodeWriter.WriteConfigNode(VesselModules));
+
+            if (ExtraNodes != null)
+            {
+                foreach (var extraNode in ExtraNodes)
+                {
+                    if (extraNode != null)
+                        builder.AppendLine(CfgNodeWriter.WriteConfigNode(extraNode));
+                }
+            }
 
             return builder.ToString().TrimEnd();
         }

@@ -42,45 +42,45 @@ namespace LmpClient.Systems.VesselPartSyncFieldSys
             NetworkSender.QueueOutgoingMessage(MessageFactory.CreateNew<VesselCliMsg>(msg));
         }
 
-        public void SendVesselPartSyncFieldBoolMsg(Vessel vessel, Part part, string moduleName, string field, bool value)
+        public void SendVesselPartSyncFieldBoolMsg(Vessel vessel, Part part, string moduleName, string field, bool value, ushort moduleIndex = 0)
         {
-            var msgData = GetBaseMsg(vessel, part, moduleName, field);
+            var msgData = GetBaseMsg(vessel, part, moduleName, moduleIndex, field);
             msgData.FieldType = PartSyncFieldType.Boolean;
             msgData.BoolValue = value;
 
             SendMessage(msgData);
         }
 
-        public void SendVesselPartSyncFieldShortMsg(Vessel vessel, Part part, string moduleName, string field, short value)
+        public void SendVesselPartSyncFieldShortMsg(Vessel vessel, Part part, string moduleName, string field, short value, ushort moduleIndex = 0)
         {
-            var msgData = GetBaseMsg(vessel, part, moduleName, field);
+            var msgData = GetBaseMsg(vessel, part, moduleName, moduleIndex, field);
             msgData.FieldType = PartSyncFieldType.Short;
             msgData.ShortValue = value;
 
             SendMessage(msgData);
         }
 
-        public void SendVesselPartSyncFieldUshortMsg(Vessel vessel, Part part, string moduleName, string field, ushort value)
+        public void SendVesselPartSyncFieldUshortMsg(Vessel vessel, Part part, string moduleName, string field, ushort value, ushort moduleIndex = 0)
         {
-            var msgData = GetBaseMsg(vessel, part, moduleName, field);
+            var msgData = GetBaseMsg(vessel, part, moduleName, moduleIndex, field);
             msgData.FieldType = PartSyncFieldType.UShort;
             msgData.UShortValue = value;
 
             SendMessage(msgData);
         }
 
-        public void SendVesselPartSyncFieldIntMsg(Vessel vessel, Part part, string moduleName, string field, int value)
+        public void SendVesselPartSyncFieldIntMsg(Vessel vessel, Part part, string moduleName, string field, int value, ushort moduleIndex = 0)
         {
-            var msgData = GetBaseMsg(vessel, part, moduleName, field);
+            var msgData = GetBaseMsg(vessel, part, moduleName, moduleIndex, field);
             msgData.FieldType = PartSyncFieldType.Integer;
             msgData.IntValue = value;
 
             SendMessage(msgData);
         }
 
-        public void SendVesselPartSyncFieldUIntMsg(Vessel vessel, Part part, string moduleName, string field, uint value)
+        public void SendVesselPartSyncFieldUIntMsg(Vessel vessel, Part part, string moduleName, string field, uint value, ushort moduleIndex = 0)
         {
-            var msgData = GetBaseMsg(vessel, part, moduleName, field);
+            var msgData = GetBaseMsg(vessel, part, moduleName, moduleIndex, field);
             msgData.FieldType = PartSyncFieldType.UInteger;
             msgData.UIntValue = value;
 
@@ -88,9 +88,9 @@ namespace LmpClient.Systems.VesselPartSyncFieldSys
         }
 
 
-        public void SendVesselPartSyncFieldFloatMsg(Vessel vessel, Part part, string moduleName, string field, float value)
+        public void SendVesselPartSyncFieldFloatMsg(Vessel vessel, Part part, string moduleName, string field, float value, ushort moduleIndex = 0)
         {
-            var msgData = GetBaseMsg(vessel, part, moduleName, field);
+            var msgData = GetBaseMsg(vessel, part, moduleName, moduleIndex, field);
             msgData.FieldType = PartSyncFieldType.Float;
             msgData.FloatValue = value;
 
@@ -99,36 +99,36 @@ namespace LmpClient.Systems.VesselPartSyncFieldSys
 
 
 
-        public void SendVesselPartSyncFieldLongMsg(Vessel vessel, Part part, string moduleName, string field, long value)
+        public void SendVesselPartSyncFieldLongMsg(Vessel vessel, Part part, string moduleName, string field, long value, ushort moduleIndex = 0)
         {
-            var msgData = GetBaseMsg(vessel, part, moduleName, field);
+            var msgData = GetBaseMsg(vessel, part, moduleName, moduleIndex, field);
             msgData.FieldType = PartSyncFieldType.Long;
             msgData.LongValue = value;
 
             SendMessage(msgData);
         }
 
-        public void SendVesselPartSyncFieldULongMsg(Vessel vessel, Part part, string moduleName, string field, ulong value)
+        public void SendVesselPartSyncFieldULongMsg(Vessel vessel, Part part, string moduleName, string field, ulong value, ushort moduleIndex = 0)
         {
-            var msgData = GetBaseMsg(vessel, part, moduleName, field);
+            var msgData = GetBaseMsg(vessel, part, moduleName, moduleIndex, field);
             msgData.FieldType = PartSyncFieldType.ULong;
             msgData.ULongValue = value;
 
             SendMessage(msgData);
         }
 
-        public void SendVesselPartSyncFieldDoubleMsg(Vessel vessel, Part part, string moduleName, string field, double value)
+        public void SendVesselPartSyncFieldDoubleMsg(Vessel vessel, Part part, string moduleName, string field, double value, ushort moduleIndex = 0)
         {
-            var msgData = GetBaseMsg(vessel, part, moduleName, field);
+            var msgData = GetBaseMsg(vessel, part, moduleName, moduleIndex, field);
             msgData.FieldType = PartSyncFieldType.Double;
             msgData.DoubleValue = value;
 
             SendMessage(msgData);
         }
 
-        public void SendVesselPartSyncFieldVector2Msg(Vessel vessel, Part part, string moduleName, string field, Vector2 value)
+        public void SendVesselPartSyncFieldVector2Msg(Vessel vessel, Part part, string moduleName, string field, Vector2 value, ushort moduleIndex = 0)
         {
-            var msgData = GetBaseMsg(vessel, part, moduleName, field);
+            var msgData = GetBaseMsg(vessel, part, moduleName, moduleIndex, field);
             msgData.FieldType = PartSyncFieldType.Vector2;
             msgData.VectorValue[0] = value.x;
             msgData.VectorValue[1] = value.y;
@@ -136,9 +136,9 @@ namespace LmpClient.Systems.VesselPartSyncFieldSys
             SendMessage(msgData);
         }
 
-        public void SendVesselPartSyncFieldVector3Msg(Vessel vessel, Part part, string moduleName, string field, Vector3 value)
+        public void SendVesselPartSyncFieldVector3Msg(Vessel vessel, Part part, string moduleName, string field, Vector3 value, ushort moduleIndex = 0)
         {
-            var msgData = GetBaseMsg(vessel, part, moduleName, field);
+            var msgData = GetBaseMsg(vessel, part, moduleName, moduleIndex, field);
             msgData.FieldType = PartSyncFieldType.Vector3;
             msgData.VectorValue[0] = value.x;
             msgData.VectorValue[1] = value.y;
@@ -147,9 +147,9 @@ namespace LmpClient.Systems.VesselPartSyncFieldSys
             SendMessage(msgData);
         }
 
-        public void SendVesselPartSyncFieldQuaternionMsg(Vessel vessel, Part part, string moduleName, string field, Quaternion value)
+        public void SendVesselPartSyncFieldQuaternionMsg(Vessel vessel, Part part, string moduleName, string field, Quaternion value, ushort moduleIndex = 0)
         {
-            var msgData = GetBaseMsg(vessel, part, moduleName, field);
+            var msgData = GetBaseMsg(vessel, part, moduleName, moduleIndex, field);
             msgData.FieldType = PartSyncFieldType.Quaternion;
             msgData.QuaternionValue[0] = value.x;
             msgData.QuaternionValue[1] = value.y;
@@ -159,41 +159,42 @@ namespace LmpClient.Systems.VesselPartSyncFieldSys
             SendMessage(msgData);
         }
 
-        public void SendVesselPartSyncFieldStringMsg(Vessel vessel, Part part, string moduleName, string field, string value)
+        public void SendVesselPartSyncFieldStringMsg(Vessel vessel, Part part, string moduleName, string field, string value, ushort moduleIndex = 0)
         {
-            var msgData = GetBaseMsg(vessel, part, moduleName, field);
+            var msgData = GetBaseMsg(vessel, part, moduleName, moduleIndex, field);
             msgData.FieldType = PartSyncFieldType.String;
-            msgData.StrValue = value;
+            msgData.StrValue = value ?? string.Empty;
 
             SendMessage(msgData);
         }
 
-        public void SendVesselPartSyncFieldObjectMsg(Vessel vessel, Part part, string moduleName, string field, object value)
+        public void SendVesselPartSyncFieldObjectMsg(Vessel vessel, Part part, string moduleName, string field, object value, ushort moduleIndex = 0)
         {
-            var msgData = GetBaseMsg(vessel, part, moduleName, field);
-            msgData.FieldType = PartSyncFieldType.String;
-            msgData.StrValue = value.ToString();
+            var msgData = GetBaseMsg(vessel, part, moduleName, moduleIndex, field);
+            msgData.FieldType = PartSyncFieldType.Object;
+            msgData.StrValue = value?.ToString() ?? string.Empty;
 
             SendMessage(msgData);
         }
 
-        public void SendVesselPartSyncFieldEnumMsg(Vessel vessel, Part part, string moduleName, string field, int value, string valueStr)
+        public void SendVesselPartSyncFieldEnumMsg(Vessel vessel, Part part, string moduleName, string field, int value, string valueStr, ushort moduleIndex = 0)
         {
-            var msgData = GetBaseMsg(vessel, part, moduleName, field);
+            var msgData = GetBaseMsg(vessel, part, moduleName, moduleIndex, field);
             msgData.FieldType = PartSyncFieldType.Enum;
             msgData.IntValue = value;
-            msgData.StrValue = valueStr;
+            msgData.StrValue = valueStr ?? string.Empty;
 
             SendMessage(msgData);
         }
 
-        private static VesselPartSyncFieldMsgData GetBaseMsg(Vessel vessel, Part part, string moduleName, string field)
+        private static VesselPartSyncFieldMsgData GetBaseMsg(Vessel vessel, Part part, string moduleName, ushort moduleIndex, string field)
         {
             var msgData = NetworkMain.CliMsgFactory.CreateNewMessageData<VesselPartSyncFieldMsgData>();
             msgData.GameTime = TimeSyncSystem.UniversalTime;
             msgData.VesselId = vessel.id;
             msgData.PartFlightId = part.flightID;
             msgData.ModuleName = moduleName;
+            msgData.ModuleIndex = moduleIndex;
             msgData.FieldName = field;
 
             return msgData;

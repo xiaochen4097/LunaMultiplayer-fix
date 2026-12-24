@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<ModuleDefinition xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <Fields>
+        <FieldDefinition>
+            <FieldName>armed</FieldName>
+        </FieldDefinition>
+        <FieldDefinition>
+            <FieldName>staged</FieldName>
+        </FieldDefinition>
+        <FieldDefinition>
+            <FieldName>oneWasDeployed</FieldName>
+        </FieldDefinition>
+        <FieldDefinition>
+            <FieldName>chuteCount</FieldName>
+        </FieldDefinition>
+        <FieldDefinition>
+            <FieldName>spareChutes</FieldName>
+        </FieldDefinition>
+    </Fields>
+    <Methods>
+        <MethodDefinition>
+            <MethodName>GUIDeploy</MethodName>
+        </MethodDefinition>
+        <MethodDefinition>
+            <MethodName>GUICut</MethodName>
+        </MethodDefinition>
+        <MethodDefinition>
+            <MethodName>GUIArm</MethodName>
+        </MethodDefinition>
+        <MethodDefinition>
+            <MethodName>GUIDisarm</MethodName>
+        </MethodDefinition>
+        <MethodDefinition>
+            <MethodName>GUIRepack</MethodName>
+        </MethodDefinition>
+    </Methods>
+</ModuleDefinition>

@@ -1,5 +1,7 @@
 ﻿using LmpClient.Systems.TimeSync;
 using LmpClient.Systems.Warp;
+using System;
+using System.Globalization;
 using System.Text;
 
 namespace LmpClient.Windows.Status
@@ -37,10 +39,18 @@ namespace LmpClient.Windows.Status
 
             var subspaceTime = WarpSystem.Singleton.GetSubspaceTime(currentEntry.SubspaceId);
 
-            if (subspaceTime <= 0d)
+            if (subspaceTime <= 0d || double.IsNaN(subspaceTime) || double.IsInfinity(subspaceTime))
                 return "----";
 
-            StringBuilder.Append(KSPUtil.PrintDateCompact(subspaceTime, true, true));
+            try
+            {
+                StringBuilder.Append(KSPUtil.PrintDateCompact(subspaceTime, true, true));
+            }
+            catch (Exception)
+            {
+                // RSSDateTimeFormatter uses DateTime.AddSeconds and can throw ArgumentOutOfRangeException on extreme UTs.
+                StringBuilder.Append(subspaceTime.ToString("F0", CultureInfo.InvariantCulture)).Append('s');
+            }
 
             if (WarpSystem.Singleton.CurrentSubspace != currentEntry.SubspaceId)
                 AppendDeltaTime(subspaceTime);
@@ -51,13 +61,17 @@ namespace LmpClient.Windows.Status
         private static void AppendDeltaTime(double subspaceTime)
         {
             var currentTime = TimeSyncSystem.UniversalTime;
-            if (subspaceTime < currentTime)
+            var delta = Math.Abs(subspaceTime - currentTime);
+            var prefix = subspaceTime < currentTime ? NegativeDeltaTimePrefix : PositiveDeltaTimePrefix;
+
+            StringBuilder.Append(prefix);
+            try
             {
-                StringBuilder.Append(NegativeDeltaTimePrefix).Append(KSPUtil.PrintTimeCompact(currentTime - subspaceTime, false));
+                StringBuilder.Append(KSPUtil.PrintTimeCompact(delta, false));
             }
-            else
+            catch (Exception)
             {
-                StringBuilder.Append(PositiveDeltaTimePrefix).Append(KSPUtil.PrintTimeCompact(subspaceTime - currentTime, false));
+                StringBuilder.Append(delta.ToString("F0", CultureInfo.InvariantCulture)).Append('s');
             }
 
             StringBuilder.Append(CloseDeltaTime);

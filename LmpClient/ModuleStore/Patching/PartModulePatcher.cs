@@ -21,7 +21,6 @@ namespace LmpClient.ModuleStore.Patching
 
         #region Transpilers references
 
-        private static readonly HarmonyMethod RestoreTranspilerMethod = new HarmonyMethod(typeof(PartModulePatcher).GetMethod(nameof(Restore)));
         private static readonly HarmonyMethod BackupAndCallTranspilerMethod = new HarmonyMethod(typeof(PartModulePatcher).GetMethod(nameof(BackupAndCallTranspiler)));
 
         #endregion
@@ -36,8 +35,9 @@ namespace LmpClient.ModuleStore.Patching
                 return;
 
             foreach (var partModuleMethod in partModule.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
-                .Where(m => m.Name == "OnUpdate" || m.Name == "OnFixedUpdate" || m.Name == "FixedUpdate" || m.Name == "Update" || m.Name == "LateUpdate" ||
-                            m.GetCustomAttributes(typeof(KSPAction), false).Any() || m.GetCustomAttributes(typeof(KSPEvent), false).Any(a => ((KSPEvent)a).guiActive)))
+                .Where(m => !m.IsAbstract && !m.ContainsGenericParameters && m.ReturnType == typeof(void) &&
+                            (m.Name == "OnUpdate" || m.Name == "OnFixedUpdate" || m.Name == "FixedUpdate" || m.Name == "Update" || m.Name == "LateUpdate" ||
+                            m.GetCustomAttributes(typeof(KSPAction), false).Any() || m.GetCustomAttributes(typeof(KSPEvent), false).Any(a => ((KSPEvent)a).guiActive))))
             {
                 if (partModuleMethod.GetMethodBody() != null)
                 {
@@ -50,7 +50,14 @@ namespace LmpClient.ModuleStore.Patching
                     {
                         LunaLog.LogError($"Could not patch method {partModuleMethod.Name} for field changes in module {partModule.Name} " +
                                          $"of assembly {partModule.Assembly.GetName().Name}. Details: {ex}");
-                        HarmonyPatcher.HarmonyInstance.Patch(partModuleMethod, null, null, RestoreTranspilerMethod);
+                        try
+                        {
+                            HarmonyPatcher.HarmonyInstance.Unpatch(partModuleMethod, HarmonyPatchType.Transpiler, HarmonyPatcher.HarmonyInstance.Id);
+                        }
+                        catch (Exception restoreEx)
+                        {
+                            LunaLog.LogWarning($"Could not unpatch failed transpiler on {partModule.Name}.{partModuleMethod.Name}: {restoreEx.Message}");
+                        }
                     }
                 }
             }
@@ -59,10 +66,12 @@ namespace LmpClient.ModuleStore.Patching
         /// <summary>
         /// This method restores a failed method patch
         /// </summary>
-        public static IEnumerable<CodeInstruction> Restore(MethodBase originalMethod)
+        public static IEnumerable<CodeInstruction> Restore(MethodBase originalMethod, IEnumerable<CodeInstruction> instructions)
         {
-            InstructionsBackup.TryGetValue(originalMethod, out var backupInstructions);
-            return backupInstructions.AsEnumerable();
+            if (originalMethod != null && InstructionsBackup.TryGetValue(originalMethod, out var backupInstructions) && backupInstructions != null)
+                return backupInstructions.AsEnumerable();
+
+            return instructions;
         }
 
         public static IEnumerable<CodeInstruction> BackupAndCallTranspiler(ILGenerator generator, MethodBase originalMethod, IEnumerable<CodeInstruction> instructions)

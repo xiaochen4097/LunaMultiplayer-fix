@@ -1,5 +1,7 @@
 using CommNet;
 using LmpCommon.Enums;
+using System;
+using System.Collections.Generic;
 
 namespace LmpClient.Systems.SettingsSys
 {
@@ -28,5 +30,6 @@ namespace LmpClient.Systems.SettingsSys
         public int MinCraftLibraryRequestIntervalMs { get; set; }
         public bool PrintMotdInChat { get; set; }
         public bool SyncCustomWaypoints { get; set; } = true;
+        public HashSet<string> IgnoredScenarios { get; set; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     }
 }

@@ -68,13 +68,37 @@ namespace Server.System
             return scenarioFilesCreated;
         }
 
+        public static bool IsScenarioIgnored(string scenarioModule)
+        {
+            if (string.IsNullOrWhiteSpace(scenarioModule))
+                return true;
+
+            var name = Path.GetFileNameWithoutExtension(scenarioModule.Trim());
+
+            if (!GeneralSettings.SettingsStore.SyncCustomWaypoints
+                && string.Equals(name, IgnoredScenarios.CustomWaypointsScenarioName, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            var configuredIgnored = GeneralSettings.SettingsStore.IgnoredScenarios;
+            if (configuredIgnored != null)
+            {
+                for (var i = 0; i < configuredIgnored.Count; i++)
+                {
+                    var entry = configuredIgnored[i];
+                    if (!string.IsNullOrWhiteSpace(entry) && string.Equals(entry.Trim(), name, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
         public static void SendScenarioModules(ClientStructure client)
         {
             try
             {
                 var scenarioDataArray = ScenarioStoreSystem.CurrentScenarios.Keys
-                    .Where(s => GeneralSettings.SettingsStore.SyncCustomWaypoints
-                        || !string.Equals(Path.GetFileNameWithoutExtension(s), IgnoredScenarios.CustomWaypointsScenarioName, StringComparison.OrdinalIgnoreCase))
+                    .Where(s => !IsScenarioIgnored(s))
                     .Select(s =>
                     {
                         var scenarioConfigNode = ScenarioStoreSystem.GetScenarioInConfigNodeFormat(s);
@@ -111,8 +135,7 @@ namespace Server.System
             for (var i = 0; i < data.ScenarioCount; i++)
             {
                 var module = data.ScenariosData[i].Module;
-                if (!GeneralSettings.SettingsStore.SyncCustomWaypoints
-                    && string.Equals(module, IgnoredScenarios.CustomWaypointsScenarioName, StringComparison.OrdinalIgnoreCase))
+                if (IsScenarioIgnored(module))
                     continue;
 
                 var scenarioAsConfigNode = Encoding.UTF8.GetString(data.ScenariosData[i].Data, 0, data.ScenariosData[i].NumBytes);

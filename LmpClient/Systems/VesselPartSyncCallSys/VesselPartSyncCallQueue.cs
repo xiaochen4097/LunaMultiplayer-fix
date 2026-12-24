@@ -12,8 +12,9 @@ namespace LmpClient.Systems.VesselPartSyncCallSys
 
             value.PartFlightId = msgData.PartFlightId;
 
-            value.ModuleName = msgData.ModuleName.Clone() as string;
-            value.MethodName = msgData.MethodName.Clone() as string;
+            value.ModuleName = msgData.ModuleName != null ? (string)msgData.ModuleName.Clone() : string.Empty;
+            value.ModuleIndex = msgData.ModuleIndex;
+            value.MethodName = msgData.MethodName != null ? (string)msgData.MethodName.Clone() : string.Empty;
         }
     }
 }

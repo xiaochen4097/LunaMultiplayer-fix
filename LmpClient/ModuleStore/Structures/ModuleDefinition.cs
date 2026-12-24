@@ -25,15 +25,65 @@ namespace LmpClient.ModuleStore.Structures
 
         public void Init()
         {
-            CustomizedFields = Fields.DistinctBy(f => f.FieldName).ToDictionary(f => f.FieldName, f => f);
-            CustomizedMethods = Methods.DistinctBy(m => m.MethodName).ToDictionary(f => f.MethodName, f => f);
+            CustomizedFields = (Fields ?? new List<FieldDefinition>())
+                .Where(f => f != null && !string.IsNullOrEmpty(f.FieldName))
+                .DistinctBy(f => f.FieldName)
+                .ToDictionary(f => f.FieldName, f => f);
+            CustomizedMethods = (Methods ?? new List<MethodDefinition>())
+                .Where(m => m != null && !string.IsNullOrEmpty(m.MethodName))
+                .DistinctBy(m => m.MethodName)
+                .ToDictionary(m => m.MethodName, m => m);
         }
 
         public void MergeWith(ModuleDefinition other)
         {
-            Fields.AddRange(other.Fields);
-            Methods.AddRange(other.Methods);
+            if (other == null) return;
+
+            if (Fields == null) Fields = new List<FieldDefinition>();
+            if (Methods == null) Methods = new List<MethodDefinition>();
+
+            if (other.Fields != null)
+            {
+                foreach (var field in other.Fields)
+                {
+                    if (field != null && !string.IsNullOrEmpty(field.FieldName))
+                    {
+                        Fields.Add(new FieldDefinition
+                        {
+                            FieldName = field.FieldName,
+                            MaxIntervalInMs = field.MaxIntervalInMs
+                        });
+                    }
+                }
+            }
+
+            if (other.Methods != null)
+            {
+                foreach (var method in other.Methods)
+                {
+                    if (method != null && !string.IsNullOrEmpty(method.MethodName))
+                    {
+                        Methods.Add(new MethodDefinition
+                        {
+                            MethodName = method.MethodName
+                        });
+                    }
+                }
+            }
+
             Init();
+        }
+
+        public ModuleDefinition CloneFor(string moduleName)
+        {
+            var clone = new ModuleDefinition
+            {
+                ModuleName = moduleName,
+                Fields = new List<FieldDefinition>(),
+                Methods = new List<MethodDefinition>()
+            };
+            clone.MergeWith(this);
+            return clone;
         }
     }
 }

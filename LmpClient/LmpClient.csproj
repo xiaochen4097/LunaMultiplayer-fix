@@ -880,6 +880,19 @@
     <Content Include="ModuleStore\XML\Squad\ModuleWheelDeployment.xml" />
     <Content Include="ModuleStore\XML\Squad\ModuleWheelMotor.xml" />
     <Content Include="ModuleStore\XML\Squad\ModuleWheelSuspension.xml" />
+    <Content Include="ModuleStore\XML\Mods\DischargeCapacitor.xml" />
+    <Content Include="ModuleStore\XML\Mods\FARControllableSurface.xml" />
+    <Content Include="ModuleStore\XML\Mods\FissionReactor.xml" />
+    <Content Include="ModuleStore\XML\Mods\ModuleB9PartSwitch.xml" />
+    <Content Include="ModuleStore\XML\Mods\ModuleCurvedSolarPanel.xml" />
+    <Content Include="ModuleStore\XML\Mods\ModuleDeployableCentrifuge.xml" />
+    <Content Include="ModuleStore\XML\Mods\ModuleDeployableHabitat.xml" />
+    <Content Include="ModuleStore\XML\Mods\ModuleEnginesRF.xml" />
+    <Content Include="ModuleStore\XML\Mods\ModuleRODecoupler.xml" />
+    <Content Include="ModuleStore\XML\Mods\ModuleRTAntenna.xml" />
+    <Content Include="ModuleStore\XML\Mods\ProceduralFairingDecoupler.xml" />
+    <Content Include="ModuleStore\XML\Mods\RealChuteModule.xml" />
+    <Content Include="ModuleStore\XML\Mods\VariableISPEngine.xml" />
     <Content Include="Resources\LMPButton.png" />
   </ItemGroup>
   <ItemGroup>

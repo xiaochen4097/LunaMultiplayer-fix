@@ -15,13 +15,14 @@ namespace LmpClient.Systems.VesselPartSyncCallSys
             NetworkSender.QueueOutgoingMessage(MessageFactory.CreateNew<VesselCliMsg>(msg));
         }
 
-        public void SendVesselPartSyncCallMsg(Vessel vessel, Part part, string moduleName, string methodName)
+        public void SendVesselPartSyncCallMsg(Vessel vessel, Part part, string moduleName, string methodName, ushort moduleIndex = 0)
         {
             var msgData = NetworkMain.CliMsgFactory.CreateNewMessageData<VesselPartSyncCallMsgData>();
             msgData.GameTime = TimeSyncSystem.UniversalTime;
             msgData.VesselId = vessel.id;
             msgData.PartFlightId = part.flightID;
             msgData.ModuleName = moduleName;
+            msgData.ModuleIndex = moduleIndex;
             msgData.MethodName = methodName;
 
             SendMessage(msgData);

@@ -13,8 +13,9 @@ namespace LmpClient.Systems.VesselPartSyncUiFieldSys
             value.VesselId = msgData.VesselId;
 
             value.PartFlightId = msgData.PartFlightId;
-            value.ModuleName = msgData.ModuleName.Clone() as string;
-            value.FieldName = msgData.FieldName.Clone() as string;
+            value.ModuleName = msgData.ModuleName != null ? (string)msgData.ModuleName.Clone() : string.Empty;
+            value.ModuleIndex = msgData.ModuleIndex;
+            value.FieldName = msgData.FieldName != null ? (string)msgData.FieldName.Clone() : string.Empty;
 
             value.FieldType = msgData.FieldType;
 
@@ -28,6 +29,9 @@ namespace LmpClient.Systems.VesselPartSyncUiFieldSys
                     break;
                 case PartSyncFieldType.Float:
                     value.FloatValue = msgData.FloatValue;
+                    break;
+                case PartSyncFieldType.String:
+                    value.StrValue = msgData.StrValue != null ? (string)msgData.StrValue.Clone() : string.Empty;
                     break;
                 default:
                     throw new ArgumentOutOfRangeException();

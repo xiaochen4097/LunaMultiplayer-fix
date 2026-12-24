@@ -16,9 +16,9 @@ namespace LmpClient.Systems.VesselProtoSys
     public class VesselProtoMessageSender : SubSystem<VesselProtoSystem>, IMessageSender
     {
         /// <summary>
-        /// Pre allocated array to store the vessel data into it. Max 10 megabytes
+        /// Pre allocated array to store the vessel data into it. Starts at 10 MB and expands automatically if needed.
         /// </summary>
-        private static readonly byte[] VesselSerializedBytes = new byte[10 * 1024 * 1000];
+        private static byte[] _vesselSerializedBytes = new byte[10 * 1024 * 1000];
 
         private static readonly object VesselArraySyncLock = new object();
 
@@ -79,7 +79,7 @@ namespace LmpClient.Systems.VesselProtoSys
             //VesselSerializedBytes is shared so lock it!
             lock (VesselArraySyncLock)
             {
-                VesselSerializer.SerializeVesselToArray(protoVessel, VesselSerializedBytes, out var numBytes);
+                VesselSerializer.SerializeVesselToBuffer(protoVessel, ref _vesselSerializedBytes, out var numBytes);
                 if (numBytes > 0)
                 {
                     var msgData = NetworkMain.CliMsgFactory.CreateNewMessageData<VesselProtoMsgData>();
@@ -90,7 +90,7 @@ namespace LmpClient.Systems.VesselProtoSys
                     msgData.Reason = reason;
                     if (msgData.Data.Length < numBytes)
                         Array.Resize(ref msgData.Data, numBytes);
-                    Array.Copy(VesselSerializedBytes, 0, msgData.Data, 0, numBytes);
+                    Array.Copy(_vesselSerializedBytes, 0, msgData.Data, 0, numBytes);
 
                     SendMessage(msgData);
                 }

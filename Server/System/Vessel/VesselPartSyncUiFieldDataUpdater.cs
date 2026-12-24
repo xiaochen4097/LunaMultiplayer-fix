@@ -22,50 +22,65 @@ namespace Server.System.Vessel
             if (!(message is VesselPartSyncUiFieldMsgData msgData)) return;
             if (VesselContext.RemovedVessels.ContainsKey(msgData.VesselId)) return;
 
+            var vesselId = msgData.VesselId;
+            var partFlightId = msgData.PartFlightId;
+            var moduleName = msgData.ModuleName;
+            var moduleIndex = msgData.ModuleIndex;
+            var fieldName = msgData.FieldName;
+            var fieldType = msgData.FieldType;
+            var boolValue = msgData.BoolValue;
+            var intValue = msgData.IntValue;
+            var floatValue = msgData.FloatValue;
+            var strValue = msgData.StrValue;
+
             //Sync part changes ALWAYS and ignore the rate they arrive
             _ = RunTrackedAsync(() =>
             {
                 var updated = false;
-                lock (GetVesselLock(msgData.VesselId))
+                lock (GetVesselLock(vesselId))
                 {
-                    if (!VesselStoreSystem.CurrentVessels.TryGetValue(msgData.VesselId, out var vessel)) return;
+                    if (!VesselStoreSystem.CurrentVessels.TryGetValue(vesselId, out var vessel)) return;
 
-                    UpdateProtoVesselFileWithNewPartSyncUiFieldData(vessel, msgData);
-                    updated = true;
+                    updated = UpdateProtoVesselFileWithNewPartSyncUiFieldData(vessel, partFlightId, moduleName, moduleIndex,
+                        fieldName, fieldType, boolValue, intValue, floatValue, strValue);
                 }
 
                 if (updated)
                     BackupSystem.MarkDirty();
-            }, $"VesselPartSyncUiFieldDataUpdater({msgData.VesselId})");
+            }, $"VesselPartSyncUiFieldDataUpdater({vesselId})");
         }
 
         /// <summary>
         /// Updates the proto vessel with the values we received about a part module change
         /// </summary>
-        private static void UpdateProtoVesselFileWithNewPartSyncUiFieldData(Classes.Vessel vessel, VesselPartSyncUiFieldMsgData msgData)
+        private static bool UpdateProtoVesselFileWithNewPartSyncUiFieldData(Classes.Vessel vessel, uint partFlightId, string moduleName,
+            ushort moduleIndex, string fieldName, PartSyncFieldType fieldType, bool boolValue, int intValue, float floatValue, string strValue)
         {
-            var part = vessel.GetPart(msgData.PartFlightId);
-            if (part != null)
+            var part = vessel.GetPart(partFlightId);
+            if (part == null) return false;
+
+            var module = part.GetModule(moduleName, moduleIndex);
+            if (module == null) return false;
+
+            switch (fieldType)
             {
-                var module = part.GetSingleModule(msgData.ModuleName);
-                if (module != null)
-                {
-                    switch (msgData.FieldType)
-                    {
-                        case PartSyncFieldType.Boolean:
-                            module.UpdateValue(msgData.FieldName, msgData.BoolValue.ToString(CultureInfo.InvariantCulture));
-                            break;
-                        case PartSyncFieldType.Integer:
-                            module.UpdateValue(msgData.FieldName, msgData.IntValue.ToString(CultureInfo.InvariantCulture));
-                            break;
-                        case PartSyncFieldType.Float:
-                            module.UpdateValue(msgData.FieldName, msgData.FloatValue.ToString(CultureInfo.InvariantCulture));
-                            break;
-                        default:
-                            throw new ArgumentOutOfRangeException();
-                    }
-                }
+                case PartSyncFieldType.Boolean:
+                    module.UpdateValue(fieldName, boolValue.ToString(CultureInfo.InvariantCulture));
+                    break;
+                case PartSyncFieldType.Integer:
+                    module.UpdateValue(fieldName, intValue.ToString(CultureInfo.InvariantCulture));
+                    break;
+                case PartSyncFieldType.Float:
+                    module.UpdateValue(fieldName, floatValue.ToString(CultureInfo.InvariantCulture));
+                    break;
+                case PartSyncFieldType.String:
+                    module.UpdateValue(fieldName, strValue ?? string.Empty);
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException();
             }
+
+            return true;
         }
     }
 }

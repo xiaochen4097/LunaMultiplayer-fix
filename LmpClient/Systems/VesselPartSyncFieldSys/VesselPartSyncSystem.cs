@@ -71,6 +71,7 @@ namespace LmpClient.Systems.VesselPartSyncFieldSys
             PartModuleEvent.onPartModuleEnumFieldChanged.Remove(VesselPartModuleSyncFieldEvents.PartModuleEnumFieldChanged);
 
             VesselPartsSyncs.Clear();
+            VesselPartSyncFieldEvents.Clear();
         }
 
         #endregion
@@ -102,6 +103,7 @@ namespace LmpClient.Systems.VesselPartSyncFieldSys
         public void RemoveVessel(Guid vesselId)
         {
             VesselPartsSyncs.TryRemove(vesselId, out _);
+            VesselPartSyncFieldEvents.RemoveVessel(vesselId);
         }
 
         #endregion

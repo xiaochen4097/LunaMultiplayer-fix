@@ -12,8 +12,21 @@ namespace LmpClient.Systems.VesselPartSyncFieldSys
         private static readonly Dictionary<Guid, Dictionary<uint, Dictionary<string, Dictionary<string, TimeToSend>>>> LastSendTimeDictionary =
             new Dictionary<Guid, Dictionary<uint, Dictionary<string, Dictionary<string, TimeToSend>>>>();
 
-        private static bool CallIsValid(PartModule module, string fieldName)
+        public static void Clear()
         {
+            LastSendTimeDictionary.Clear();
+        }
+
+        public static void RemoveVessel(Guid vesselId)
+        {
+            LastSendTimeDictionary.Remove(vesselId);
+        }
+
+        private static bool CallIsValid(PartModule module, string fieldName, out ushort moduleIndex)
+        {
+            moduleIndex = 0;
+            if (module == null) return false;
+
             var vessel = module.vessel;
             if (vessel == null || !vessel.loaded || vessel.protoVessel == null)
                 return false;
@@ -26,13 +39,16 @@ namespace LmpClient.Systems.VesselPartSyncFieldSys
             if (part.vessel.IsImmortal())
                 return false;
 
+            moduleIndex = part.GetModuleOccurrenceIndex(module);
+
             if (FieldModuleStore.CustomizedModuleBehaviours.TryGetValue(module.moduleName, out var customization))
             {
                 if (customization.CustomizedFields.TryGetValue(fieldName, out var fieldCust))
                 {
+                    var moduleKey = moduleIndex == 0 ? module.moduleName : $"{module.moduleName}#{moduleIndex}";
                     var timeToSend = LastSendTimeDictionary.GetOrAdd(module.vessel.id, () => new Dictionary<uint, Dictionary<string, Dictionary<string, TimeToSend>>>())
                         .GetOrAdd(module.part.flightID, () => new Dictionary<string, Dictionary<string, TimeToSend>>())
-                        .GetOrAdd(module.moduleName, () => new Dictionary<string, TimeToSend>())
+                        .GetOrAdd(moduleKey, () => new Dictionary<string, TimeToSend>())
                         .GetOrAdd(fieldName, () => new TimeToSend(fieldCust.MaxIntervalInMs));
 
                     return timeToSend.ReadyToSend();
@@ -46,140 +62,140 @@ namespace LmpClient.Systems.VesselPartSyncFieldSys
 
         public void PartModuleBoolFieldChanged(PartModule module, string fieldName, bool newValue)
         {
-            if (!CallIsValid(module, fieldName))
+            if (!CallIsValid(module, fieldName, out var moduleIndex))
                 return;
 
-            LunaLog.Log($"Field {fieldName} in module {module.moduleName} from part {module.part.flightID} has a new BOOL value of {newValue}.");
-            System.MessageSender.SendVesselPartSyncFieldBoolMsg(module.vessel, module.part, module.moduleName, fieldName, newValue);
+            LunaLog.Log($"Field {fieldName} in module {module.moduleName}#{moduleIndex} from part {module.part.flightID} has a new BOOL value of {newValue}.");
+            System.MessageSender.SendVesselPartSyncFieldBoolMsg(module.vessel, module.part, module.moduleName, fieldName, newValue, moduleIndex);
         }
 
 
         public void PartModuleShortFieldChanged(PartModule module, string fieldName, short newValue)
         {
-            if (!CallIsValid(module, fieldName))
+            if (!CallIsValid(module, fieldName, out var moduleIndex))
                 return;
 
-            LunaLog.Log($"Field {fieldName} in module {module.moduleName} from part {module.part.flightID} has a new SHORT value of {newValue}.");
-            System.MessageSender.SendVesselPartSyncFieldShortMsg(module.vessel, module.part, module.moduleName, fieldName, newValue);
+            LunaLog.Log($"Field {fieldName} in module {module.moduleName}#{moduleIndex} from part {module.part.flightID} has a new SHORT value of {newValue}.");
+            System.MessageSender.SendVesselPartSyncFieldShortMsg(module.vessel, module.part, module.moduleName, fieldName, newValue, moduleIndex);
         }
 
         public void PartModuleUshortFieldChanged(PartModule module, string fieldName, ushort newValue)
         {
-            if (!CallIsValid(module, fieldName))
+            if (!CallIsValid(module, fieldName, out var moduleIndex))
                 return;
 
-            LunaLog.Log($"Field {fieldName} in module {module.moduleName} from part {module.part.flightID} has a new USHORT value of {newValue}.");
-            System.MessageSender.SendVesselPartSyncFieldUshortMsg(module.vessel, module.part, module.moduleName, fieldName, newValue);
+            LunaLog.Log($"Field {fieldName} in module {module.moduleName}#{moduleIndex} from part {module.part.flightID} has a new USHORT value of {newValue}.");
+            System.MessageSender.SendVesselPartSyncFieldUshortMsg(module.vessel, module.part, module.moduleName, fieldName, newValue, moduleIndex);
         }
 
         public void PartModuleIntFieldChanged(PartModule module, string fieldName, int newValue)
         {
-            if (!CallIsValid(module, fieldName))
+            if (!CallIsValid(module, fieldName, out var moduleIndex))
                 return;
 
-            LunaLog.Log($"Field {fieldName} in module {module.moduleName} from part {module.part.flightID} has a new INT value of {newValue}.");
-            System.MessageSender.SendVesselPartSyncFieldIntMsg(module.vessel, module.part, module.moduleName, fieldName, newValue);
+            LunaLog.Log($"Field {fieldName} in module {module.moduleName}#{moduleIndex} from part {module.part.flightID} has a new INT value of {newValue}.");
+            System.MessageSender.SendVesselPartSyncFieldIntMsg(module.vessel, module.part, module.moduleName, fieldName, newValue, moduleIndex);
         }
 
         public void PartModuleUintFieldChanged(PartModule module, string fieldName, uint newValue)
         {
-            if (!CallIsValid(module, fieldName))
+            if (!CallIsValid(module, fieldName, out var moduleIndex))
                 return;
 
-            LunaLog.Log($"Field {fieldName} in module {module.moduleName} from part {module.part.flightID} has a new UINT value of {newValue}.");
-            System.MessageSender.SendVesselPartSyncFieldUIntMsg(module.vessel, module.part, module.moduleName, fieldName, newValue);
+            LunaLog.Log($"Field {fieldName} in module {module.moduleName}#{moduleIndex} from part {module.part.flightID} has a new UINT value of {newValue}.");
+            System.MessageSender.SendVesselPartSyncFieldUIntMsg(module.vessel, module.part, module.moduleName, fieldName, newValue, moduleIndex);
         }
 
         public void PartModuleFloatFieldChanged(PartModule module, string fieldName, float newValue)
         {
-            if (!CallIsValid(module, fieldName))
+            if (!CallIsValid(module, fieldName, out var moduleIndex))
                 return;
 
-            LunaLog.Log($"Field {fieldName} in module {module.moduleName} from part {module.part.flightID} has a new FLOAT value of {newValue}.");
-            System.MessageSender.SendVesselPartSyncFieldFloatMsg(module.vessel, module.part, module.moduleName, fieldName, newValue);
+            LunaLog.Log($"Field {fieldName} in module {module.moduleName}#{moduleIndex} from part {module.part.flightID} has a new FLOAT value of {newValue}.");
+            System.MessageSender.SendVesselPartSyncFieldFloatMsg(module.vessel, module.part, module.moduleName, fieldName, newValue, moduleIndex);
         }
 
 
         public void PartModuleLongFieldChanged(PartModule module, string fieldName, long newValue)
         {
-            if (!CallIsValid(module, fieldName))
+            if (!CallIsValid(module, fieldName, out var moduleIndex))
                 return;
 
-            LunaLog.Log($"Field {fieldName} in module {module.moduleName} from part {module.part.flightID} has a new LONG value of {newValue}.");
-            System.MessageSender.SendVesselPartSyncFieldLongMsg(module.vessel, module.part, module.moduleName, fieldName, newValue);
+            LunaLog.Log($"Field {fieldName} in module {module.moduleName}#{moduleIndex} from part {module.part.flightID} has a new LONG value of {newValue}.");
+            System.MessageSender.SendVesselPartSyncFieldLongMsg(module.vessel, module.part, module.moduleName, fieldName, newValue, moduleIndex);
         }
 
         public void PartModuleUlongFieldChanged(PartModule module, string fieldName, ulong newValue)
         {
-            if (!CallIsValid(module, fieldName))
+            if (!CallIsValid(module, fieldName, out var moduleIndex))
                 return;
 
-            LunaLog.Log($"Field {fieldName} in module {module.moduleName} from part {module.part.flightID} has a new ULONG value of {newValue}.");
-            System.MessageSender.SendVesselPartSyncFieldULongMsg(module.vessel, module.part, module.moduleName, fieldName, newValue);
+            LunaLog.Log($"Field {fieldName} in module {module.moduleName}#{moduleIndex} from part {module.part.flightID} has a new ULONG value of {newValue}.");
+            System.MessageSender.SendVesselPartSyncFieldULongMsg(module.vessel, module.part, module.moduleName, fieldName, newValue, moduleIndex);
         }
 
         public void PartModuleDoubleFieldChanged(PartModule module, string fieldName, double newValue)
         {
-            if (!CallIsValid(module, fieldName))
+            if (!CallIsValid(module, fieldName, out var moduleIndex))
                 return;
 
-            LunaLog.Log($"Field {fieldName} in module {module.moduleName} from part {module.part.flightID} has a new DOUBLE value of {newValue}.");
-            System.MessageSender.SendVesselPartSyncFieldDoubleMsg(module.vessel, module.part, module.moduleName, fieldName, newValue);
+            LunaLog.Log($"Field {fieldName} in module {module.moduleName}#{moduleIndex} from part {module.part.flightID} has a new DOUBLE value of {newValue}.");
+            System.MessageSender.SendVesselPartSyncFieldDoubleMsg(module.vessel, module.part, module.moduleName, fieldName, newValue, moduleIndex);
         }
 
         public void PartModuleVector2FieldChanged(PartModule module, string fieldName, Vector2 newValue)
         {
-            if (!CallIsValid(module, fieldName))
+            if (!CallIsValid(module, fieldName, out var moduleIndex))
                 return;
 
-            LunaLog.Log($"Field {fieldName} in module {module.moduleName} from part {module.part.flightID} has a new VECTOR2 value of {newValue}.");
-            System.MessageSender.SendVesselPartSyncFieldVector2Msg(module.vessel, module.part, module.moduleName, fieldName, newValue);
+            LunaLog.Log($"Field {fieldName} in module {module.moduleName}#{moduleIndex} from part {module.part.flightID} has a new VECTOR2 value of {newValue}.");
+            System.MessageSender.SendVesselPartSyncFieldVector2Msg(module.vessel, module.part, module.moduleName, fieldName, newValue, moduleIndex);
         }
 
         public void PartModuleVector3FieldChanged(PartModule module, string fieldName, Vector3 newValue)
         {
-            if (!CallIsValid(module, fieldName))
+            if (!CallIsValid(module, fieldName, out var moduleIndex))
                 return;
 
-            LunaLog.Log($"Field {fieldName} in module {module.moduleName} from part {module.part.flightID} has a new VECTOR3 value of {newValue}.");
-            System.MessageSender.SendVesselPartSyncFieldVector3Msg(module.vessel, module.part, module.moduleName, fieldName, newValue);
+            LunaLog.Log($"Field {fieldName} in module {module.moduleName}#{moduleIndex} from part {module.part.flightID} has a new VECTOR3 value of {newValue}.");
+            System.MessageSender.SendVesselPartSyncFieldVector3Msg(module.vessel, module.part, module.moduleName, fieldName, newValue, moduleIndex);
         }
 
         public void PartModuleQuaternionFieldChanged(PartModule module, string fieldName, Quaternion newValue)
         {
-            if (!CallIsValid(module, fieldName))
+            if (!CallIsValid(module, fieldName, out var moduleIndex))
                 return;
 
-            LunaLog.Log($"Field {fieldName} in module {module.moduleName} from part {module.part.flightID} has a new QUATERNION value of {newValue}.");
-            System.MessageSender.SendVesselPartSyncFieldQuaternionMsg(module.vessel, module.part, module.moduleName, fieldName, newValue);
+            LunaLog.Log($"Field {fieldName} in module {module.moduleName}#{moduleIndex} from part {module.part.flightID} has a new QUATERNION value of {newValue}.");
+            System.MessageSender.SendVesselPartSyncFieldQuaternionMsg(module.vessel, module.part, module.moduleName, fieldName, newValue, moduleIndex);
         }
 
         public void PartModuleStringFieldChanged(PartModule module, string fieldName, string newValue)
         {
-            if (!CallIsValid(module, fieldName))
+            if (!CallIsValid(module, fieldName, out var moduleIndex))
                 return;
 
-            LunaLog.Log($"Field {fieldName} in module {module.moduleName} from part {module.part.flightID} has a new STRING value of {newValue}.");
-            System.MessageSender.SendVesselPartSyncFieldStringMsg(module.vessel, module.part, module.moduleName, fieldName, newValue);
+            LunaLog.Log($"Field {fieldName} in module {module.moduleName}#{moduleIndex} from part {module.part.flightID} has a new STRING value of {newValue}.");
+            System.MessageSender.SendVesselPartSyncFieldStringMsg(module.vessel, module.part, module.moduleName, fieldName, newValue, moduleIndex);
         }
 
         public void PartModuleObjectFieldChanged(PartModule module, string fieldName, object newValue)
         {
-            if (!CallIsValid(module, fieldName))
+            if (!CallIsValid(module, fieldName, out var moduleIndex))
                 return;
 
-            LunaLog.Log($"Field {fieldName} in module {module.moduleName} from part {module.part.flightID} has a new OBJECT value of {newValue}.");
-            LunaLog.LogWarning($"Field {fieldName} in module {module.moduleName} from part {module.part.flightID} has a field type that is not supported!");
-            System.MessageSender.SendVesselPartSyncFieldObjectMsg(module.vessel, module.part, module.moduleName, fieldName, newValue);
+            LunaLog.Log($"Field {fieldName} in module {module.moduleName}#{moduleIndex} from part {module.part.flightID} has a new OBJECT value of {newValue}.");
+            LunaLog.LogWarning($"Field {fieldName} in module {module.moduleName}#{moduleIndex} from part {module.part.flightID} has a field type that is not supported!");
+            System.MessageSender.SendVesselPartSyncFieldObjectMsg(module.vessel, module.part, module.moduleName, fieldName, newValue, moduleIndex);
         }
 
         public void PartModuleEnumFieldChanged(PartModule module, string fieldName, int newValue, string newValueStr)
         {
-            if (!CallIsValid(module, fieldName))
+            if (!CallIsValid(module, fieldName, out var moduleIndex))
                 return;
 
-            LunaLog.Log($"Field {fieldName} in module {module.moduleName} from part {module.part.flightID} has a new ENUM value of {newValueStr}.");
-            System.MessageSender.SendVesselPartSyncFieldEnumMsg(module.vessel, module.part, module.moduleName, fieldName, newValue, newValueStr);
+            LunaLog.Log($"Field {fieldName} in module {module.moduleName}#{moduleIndex} from part {module.part.flightID} has a new ENUM value of {newValueStr}.");
+            System.MessageSender.SendVesselPartSyncFieldEnumMsg(module.vessel, module.part, module.moduleName, fieldName, newValue, newValueStr, moduleIndex);
         }
 
         #endregion

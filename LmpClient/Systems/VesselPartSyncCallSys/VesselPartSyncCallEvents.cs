@@ -24,11 +24,12 @@ namespace LmpClient.Systems.VesselPartSyncCallSys
 
         public void PartModuleMethodCalled(PartModule module, string methodName)
         {
-            if (!CallIsValid(module))
+            if (module == null || !CallIsValid(module))
                 return;
 
-            LunaLog.Log($"Part sync method {methodName} in module {module.moduleName} from part {module.part.flightID} was called.");
-            System.MessageSender.SendVesselPartSyncCallMsg(module.vessel, module.part, module.moduleName, methodName);
+            var moduleIndex = module.part.GetModuleOccurrenceIndex(module);
+            LunaLog.Log($"Part sync method {methodName} in module {module.moduleName}#{moduleIndex} from part {module.part.flightID} was called.");
+            System.MessageSender.SendVesselPartSyncCallMsg(module.vessel, module.part, module.moduleName, methodName, moduleIndex);
         }
     }
 }

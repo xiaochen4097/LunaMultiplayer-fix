@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<ModuleDefinition xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <Fields>
+        <FieldDefinition>
+            <FieldName>Enabled</FieldName>
+        </FieldDefinition>
+        <FieldDefinition>
+            <FieldName>Discharging</FieldName>
+        </FieldDefinition>
+        <FieldDefinition>
+            <FieldName>dischargeActual</FieldName>
+        </FieldDefinition>
+    </Fields>
+    <Methods>
+        <MethodDefinition>
+            <MethodName>Discharge</MethodName>
+        </MethodDefinition>
+        <MethodDefinition>
+            <MethodName>Enable</MethodName>
+        </MethodDefinition>
+        <MethodDefinition>
+            <MethodName>Disable</MethodName>
+        </MethodDefinition>
+    </Methods>
+</ModuleDefinition>

@@ -14,8 +14,9 @@ namespace LmpClient.Systems.VesselPartSyncFieldSys
             value.VesselId = msgData.VesselId;
 
             value.PartFlightId = msgData.PartFlightId;
-            value.ModuleName = msgData.ModuleName.Clone() as string;
-            value.FieldName = msgData.FieldName.Clone() as string;
+            value.ModuleName = msgData.ModuleName != null ? (string)msgData.ModuleName.Clone() : string.Empty;
+            value.ModuleIndex = msgData.ModuleIndex;
+            value.FieldName = msgData.FieldName != null ? (string)msgData.FieldName.Clone() : string.Empty;
 
             value.FieldType = msgData.FieldType;
 
@@ -24,11 +25,26 @@ namespace LmpClient.Systems.VesselPartSyncFieldSys
                 case PartSyncFieldType.Boolean:
                     value.BoolValue = msgData.BoolValue;
                     break;
+                case PartSyncFieldType.Short:
+                    value.ShortValue = msgData.ShortValue;
+                    break;
+                case PartSyncFieldType.UShort:
+                    value.UShortValue = msgData.UShortValue;
+                    break;
                 case PartSyncFieldType.Integer:
                     value.IntValue = msgData.IntValue;
                     break;
+                case PartSyncFieldType.UInteger:
+                    value.UIntValue = msgData.UIntValue;
+                    break;
                 case PartSyncFieldType.Float:
                     value.FloatValue = msgData.FloatValue;
+                    break;
+                case PartSyncFieldType.Long:
+                    value.LongValue = msgData.LongValue;
+                    break;
+                case PartSyncFieldType.ULong:
+                    value.ULongValue = msgData.ULongValue;
                     break;
                 case PartSyncFieldType.Double:
                     value.DoubleValue = msgData.DoubleValue;
@@ -44,11 +60,11 @@ namespace LmpClient.Systems.VesselPartSyncFieldSys
                     break;
                 case PartSyncFieldType.Object:
                 case PartSyncFieldType.String:
-                    value.StrValue = msgData.StrValue.Clone() as string;
+                    value.StrValue = msgData.StrValue != null ? (string)msgData.StrValue.Clone() : string.Empty;
                     break;
                 case PartSyncFieldType.Enum:
                     value.IntValue = msgData.IntValue;
-                    value.StrValue = msgData.StrValue.Clone() as string;
+                    value.StrValue = msgData.StrValue != null ? (string)msgData.StrValue.Clone() : string.Empty;
                     break;
                 default:
                     throw new ArgumentOutOfRangeException();

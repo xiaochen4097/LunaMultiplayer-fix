@@ -90,13 +90,17 @@ namespace Server.System.Scenario
         {
             _ = RunTrackedAsync(() =>
             {
-                var trimmed = scenarioAsConfigNode.Trim();
-                if (trimmed.StartsWith("{") && trimmed.EndsWith("}"))
-                    trimmed = trimmed.Substring(1, trimmed.Length - 2);
+                var trimmed = ScenarioStoreSystem.StripOuterBraces(scenarioAsConfigNode);
+                var isManaged = ScenarioStoreSystem.IsServerManagedScenario(scenarioModule);
+                var scenario = isManaged
+                    ? new ConfigNode(trimmed) { Name = scenarioModule }
+                    : ScenarioStoreSystem.TryParseScenarioConfigNode(scenarioModule, trimmed);
 
-                var scenario = new ConfigNode(trimmed) { Name = scenarioModule };
                 lock (GetScenarioLock(scenarioModule))
                 {
+                    if (!isManaged)
+                        ScenarioStoreSystem.RawScenarios[scenarioModule] = trimmed;
+
                     ScenarioStoreSystem.CurrentScenarios.AddOrUpdate(scenarioModule, scenario, (key, existingVal) => scenario);
                 }
 

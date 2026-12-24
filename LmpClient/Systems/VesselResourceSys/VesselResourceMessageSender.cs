@@ -20,40 +20,47 @@ namespace LmpClient.Systems.VesselResourceSys
 
         public void SendVesselResources(Vessel vessel)
         {
+            if (vessel == null) return;
+
             var resourceCount = 0;
 
             var msgData = NetworkMain.CliMsgFactory.CreateNewMessageData<VesselResourceMsgData>();
             msgData.GameTime = TimeSyncSystem.UniversalTime;
             msgData.VesselId = vessel.id;
 
-            for (var i = 0; i < vessel.protoVessel.protoPartSnapshots.Count; i++)
+            // Prefer live Part.Resources on loaded vessels so mods that dynamically add/replace tank resources
+            // in flight or on spawn (RealFuels ModuleFuelTanks, ROTanks, CryoTanks, B9PartSwitch) stay in sync
+            // even when vessel.protoVessel holds a stale snapshot.
+            if (vessel.loaded && vessel.parts != null && vessel.parts.Count > 0)
             {
-                if (vessel.protoVessel.protoPartSnapshots[i]?.resources == null) continue;
-
-                for (var j = 0; j < vessel.protoVessel.protoPartSnapshots[i].resources.Count; j++)
+                for (var i = 0; i < vessel.parts.Count; i++)
                 {
-                    var resource = vessel.protoVessel.protoPartSnapshots[i].resources[j]?.resourceRef;
-                    if (resource == null) continue;
+                    var part = vessel.parts[i];
+                    if (part == null || part.Resources == null) continue;
 
-                    if (Resources.Count > resourceCount)
+                    for (var j = 0; j < part.Resources.Count; j++)
                     {
-                        Resources[resourceCount].ResourceName = resource.resourceName;
-                        Resources[resourceCount].PartFlightId = vessel.protoVessel.protoPartSnapshots[i].flightID;
-                        Resources[resourceCount].Amount = resource.amount;
-                        Resources[resourceCount].FlowState = resource.flowState;
-                    }
-                    else
-                    {
-                        Resources.Add(new VesselResourceInfo
-                        {
-                            ResourceName = resource.resourceName,
-                            PartFlightId = vessel.protoVessel.protoPartSnapshots[i].flightID,
-                            Amount = resource.amount,
-                            FlowState = resource.flowState
-                        });
-                    }
+                        var resource = part.Resources[j];
+                        if (resource == null || string.IsNullOrEmpty(resource.resourceName)) continue;
 
-                    resourceCount++;
+                        AddOrUpdateCachedResource(ref resourceCount, part.flightID, resource.resourceName, resource.amount, resource.flowState);
+                    }
+                }
+            }
+            else if (vessel.protoVessel?.protoPartSnapshots != null)
+            {
+                for (var i = 0; i < vessel.protoVessel.protoPartSnapshots.Count; i++)
+                {
+                    var partSnapshot = vessel.protoVessel.protoPartSnapshots[i];
+                    if (partSnapshot?.resources == null) continue;
+
+                    for (var j = 0; j < partSnapshot.resources.Count; j++)
+                    {
+                        var resource = partSnapshot.resources[j]?.resourceRef;
+                        if (resource == null || string.IsNullOrEmpty(resource.resourceName)) continue;
+
+                        AddOrUpdateCachedResource(ref resourceCount, partSnapshot.flightID, resource.resourceName, resource.amount, resource.flowState);
+                    }
                 }
             }
 
@@ -73,6 +80,29 @@ namespace LmpClient.Systems.VesselResourceSys
             }
 
             SendMessage(msgData);
+        }
+
+        private static void AddOrUpdateCachedResource(ref int resourceCount, uint partFlightId, string resourceName, double amount, bool flowState)
+        {
+            if (Resources.Count > resourceCount)
+            {
+                Resources[resourceCount].ResourceName = resourceName;
+                Resources[resourceCount].PartFlightId = partFlightId;
+                Resources[resourceCount].Amount = amount;
+                Resources[resourceCount].FlowState = flowState;
+            }
+            else
+            {
+                Resources.Add(new VesselResourceInfo
+                {
+                    ResourceName = resourceName,
+                    PartFlightId = partFlightId,
+                    Amount = amount,
+                    FlowState = flowState
+                });
+            }
+
+            resourceCount++;
         }
     }
 }

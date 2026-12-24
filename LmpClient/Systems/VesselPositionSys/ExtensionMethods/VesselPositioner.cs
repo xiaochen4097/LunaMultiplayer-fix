@@ -13,6 +13,7 @@ namespace LmpClient.Systems.VesselPositionSys.ExtensionMethods
             if (vessel == null || update == null || target == null) return;
 
             var lerpedBody = percentage < 0.5 ? update.Body : target.Body;
+            if (lerpedBody == null) return;
 
             ApplyOrbitInterpolation(vessel, update, target, lerpedBody, percentage);
 

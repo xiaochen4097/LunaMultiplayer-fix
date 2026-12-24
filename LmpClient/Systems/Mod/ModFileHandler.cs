@@ -3,6 +3,7 @@ using LmpClient.Utilities;
 using LmpClient.Windows.Mod;
 using LmpCommon.ModFile.Structure;
 using LmpCommon.Xml;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -23,7 +24,7 @@ namespace LmpClient.Systems.Mod
 
             SaveCurrentModConfigurationFile();
 
-            SetAllPathsToLowercase(modFileData);
+            NormalizeModPaths(modFileData);
             if (!CheckFilesAndExpansions(modFileData))
             {
                 LunaLog.LogError("[LMP]: Mod check failed!");
@@ -32,20 +33,26 @@ namespace LmpClient.Systems.Mod
                 return false;
             }
 
-            System.AllowedParts = modFileData.AllowedParts;
-            System.AllowedResources = modFileData.AllowedResources;
+            System.SetAllowedPartsAndResources(modFileData.AllowedParts, modFileData.AllowedResources);
             LunaLog.Log("[LMP]: Mod check passed!");
             return true;
         }
 
         #region Check mod files
 
-
-        private static void SetAllPathsToLowercase(ModControlStructure modFileInfo)
+        private static string NormalizeRelativePath(string filePath)
         {
-            modFileInfo.MandatoryPlugins.ForEach(m => m.FilePath = m.FilePath.ToLower());
-            modFileInfo.OptionalPlugins.ForEach(m => m.FilePath = m.FilePath.ToLower());
-            modFileInfo.ForbiddenPlugins.ForEach(m => m.FilePath = m.FilePath.ToLower());
+            if (string.IsNullOrWhiteSpace(filePath))
+                return string.Empty;
+
+            return filePath.Replace('\\', '/').Trim().TrimStart('/').ToLowerInvariant();
+        }
+
+        private static void NormalizeModPaths(ModControlStructure modFileInfo)
+        {
+            modFileInfo.MandatoryPlugins?.ForEach(m => { if (m != null) m.FilePath = NormalizeRelativePath(m.FilePath); });
+            modFileInfo.OptionalPlugins?.ForEach(m => { if (m != null) m.FilePath = NormalizeRelativePath(m.FilePath); });
+            modFileInfo.ForbiddenPlugins?.ForEach(m => { if (m != null) m.FilePath = NormalizeRelativePath(m.FilePath); });
         }
 
         private static void SaveCurrentModConfigurationFile()
@@ -58,8 +65,9 @@ namespace LmpClient.Systems.Mod
         {
             var checkOk = true;
 
-            var currentExpansions = System.GetInstalledExpansions();
-            var missingExpansions = modInfo.RequiredExpansions.Except(currentExpansions).ToArray();
+            var currentExpansions = System.GetInstalledExpansions() ?? new List<string>();
+            var requiredExpansions = modInfo.RequiredExpansions ?? new List<string>();
+            var missingExpansions = requiredExpansions.Except(currentExpansions, StringComparer.OrdinalIgnoreCase).ToArray();
             if (missingExpansions.Any())
             {
                 Sb.AppendLine($"Missing {string.Join(", ", missingExpansions)} expansion/s!");
@@ -72,14 +80,22 @@ namespace LmpClient.Systems.Mod
                 checkOk &= CheckExistingFile(modInfo, file);
             }
 
-            foreach (var requiredEntry in modInfo.MandatoryPlugins)
+            if (modInfo.MandatoryPlugins != null)
             {
-                checkOk &= CheckMandatoryFile(requiredEntry);
+                foreach (var requiredEntry in modInfo.MandatoryPlugins)
+                {
+                    if (requiredEntry != null)
+                        checkOk &= CheckMandatoryFile(requiredEntry);
+                }
             }
 
-            foreach (var requiredEntry in modInfo.MandatoryParts)
+            if (modInfo.MandatoryParts != null)
             {
-                checkOk &= CheckMandatoryPart(requiredEntry);
+                foreach (var requiredEntry in modInfo.MandatoryParts)
+                {
+                    if (requiredEntry != null)
+                        checkOk &= CheckMandatoryPart(requiredEntry);
+                }
             }
 
             return checkOk;
@@ -87,7 +103,7 @@ namespace LmpClient.Systems.Mod
 
         private static bool CheckExistingFile(ModControlStructure modInfo, KeyValuePair<string, string> file)
         {
-            var forbiddenItem = modInfo.ForbiddenPlugins.FirstOrDefault(f => f.FilePath == file.Key);
+            var forbiddenItem = modInfo.ForbiddenPlugins?.FirstOrDefault(f => f != null && string.Equals(f.FilePath, file.Key, StringComparison.OrdinalIgnoreCase));
             if (forbiddenItem != null)
             {
                 Sb.AppendLine($"Banned file {file.Key} exists on client!");
@@ -95,7 +111,9 @@ namespace LmpClient.Systems.Mod
                 return false;
             }
 
-            if (!modInfo.AllowNonListedPlugins && modInfo.MandatoryPlugins.All(f => f.FilePath != file.Key) && modInfo.OptionalPlugins.All(f => f.FilePath != file.Key))
+            var isMandatory = modInfo.MandatoryPlugins != null && modInfo.MandatoryPlugins.Any(f => f != null && string.Equals(f.FilePath, file.Key, StringComparison.OrdinalIgnoreCase));
+            var isOptional = modInfo.OptionalPlugins != null && modInfo.OptionalPlugins.Any(f => f != null && string.Equals(f.FilePath, file.Key, StringComparison.OrdinalIgnoreCase));
+            if (!modInfo.AllowNonListedPlugins && !isMandatory && !isOptional)
             {
                 Sb.AppendLine($"Server does not allow external plugins and file {file.Key} is neither optional nor mandatory!");
                 System.NonListedFilesFound.Add(file.Key);
@@ -107,7 +125,7 @@ namespace LmpClient.Systems.Mod
 
         private static bool CheckMandatoryFile(DllFile item)
         {
-            var fileExists = System.DllList.ContainsKey(item.FilePath);
+            var fileExists = System.DllList.TryGetValue(item.FilePath, out var actualSha);
             if (!fileExists)
             {
                 Sb.AppendLine($"Required file {item.FilePath} is missing!");
@@ -115,7 +133,7 @@ namespace LmpClient.Systems.Mod
 
                 return false;
             }
-            if (!string.IsNullOrEmpty(item.Sha) && System.DllList[item.FilePath] != item.Sha)
+            if (!string.IsNullOrEmpty(item.Sha) && !string.Equals(actualSha, item.Sha.Trim(), StringComparison.OrdinalIgnoreCase))
             {
                 Sb.AppendLine($"Required file {item.FilePath} does not match hash {item.Sha}!");
                 System.MandatoryFilesDifferentSha.Add(item);

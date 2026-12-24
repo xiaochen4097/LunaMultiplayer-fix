@@ -99,9 +99,10 @@ namespace Server.System.Vessel
                 var vessel = new Classes.Vessel(vesselDataInConfigNodeFormat);
                 if (GeneralSettings.SettingsStore.ModControl && ModFileSystem.ModControl?.AllowedParts != null)
                 {
-                    var vesselParts = vessel.Parts.GetAllValues().Select(p => p.Fields.GetSingle("name")?.Value);
-                    var bannedParts = vesselParts.Except(ModFileSystem.ModControl.AllowedParts);
-                    if (bannedParts.Any())
+                    var hasBannedPart = vessel.Parts.GetAllValues()
+                        .Select(p => p.Fields.GetSingle("name")?.Value)
+                        .Any(partName => !ModFileSystem.IsPartAllowed(partName));
+                    if (hasBannedPart)
                     {
                         LunaLog.Warning($"Received a vessel with BANNED parts! {vesselId}");
                         return;

@@ -22,88 +22,109 @@ namespace Server.System.Vessel
             if (!(message is VesselPartSyncFieldMsgData msgData)) return;
             if (VesselContext.RemovedVessels.ContainsKey(msgData.VesselId)) return;
 
+            var vesselId = msgData.VesselId;
+            var partFlightId = msgData.PartFlightId;
+            var moduleName = msgData.ModuleName;
+            var moduleIndex = msgData.ModuleIndex;
+            var fieldName = msgData.FieldName;
+            var fieldType = msgData.FieldType;
+            var boolValue = msgData.BoolValue;
+            var shortValue = msgData.ShortValue;
+            var uShortValue = msgData.UShortValue;
+            var intValue = msgData.IntValue;
+            var uIntValue = msgData.UIntValue;
+            var floatValue = msgData.FloatValue;
+            var longValue = msgData.LongValue;
+            var uLongValue = msgData.ULongValue;
+            var doubleValue = msgData.DoubleValue;
+            var strValue = msgData.StrValue;
+            var vectorValue = msgData.VectorValue != null ? (float[])msgData.VectorValue.Clone() : new float[3];
+            var quaternionValue = msgData.QuaternionValue != null ? (float[])msgData.QuaternionValue.Clone() : new float[4];
+
             //Sync part changes ALWAYS and ignore the rate they arrive
             _ = RunTrackedAsync(() =>
             {
                 var updated = false;
-                lock (GetVesselLock(msgData.VesselId))
+                lock (GetVesselLock(vesselId))
                 {
-                    if (!VesselStoreSystem.CurrentVessels.TryGetValue(msgData.VesselId, out var vessel)) return;
+                    if (!VesselStoreSystem.CurrentVessels.TryGetValue(vesselId, out var vessel)) return;
 
-                    UpdateProtoVesselFileWithNewPartSyncFieldData(vessel, msgData);
-                    updated = true;
+                    updated = UpdateProtoVesselFileWithNewPartSyncFieldData(vessel, partFlightId, moduleName, moduleIndex, fieldName, fieldType,
+                        boolValue, shortValue, uShortValue, intValue, uIntValue, floatValue, longValue, uLongValue, doubleValue, strValue, vectorValue, quaternionValue);
                 }
 
                 if (updated)
                     BackupSystem.MarkDirty();
-            }, $"VesselPartSyncFieldDataUpdater({msgData.VesselId})");
+            }, $"VesselPartSyncFieldDataUpdater({vesselId})");
         }
 
         /// <summary>
         /// Updates the proto vessel with the values we received about a part module change
         /// </summary>
-        private static void UpdateProtoVesselFileWithNewPartSyncFieldData(Classes.Vessel vessel, VesselPartSyncFieldMsgData msgData)
+        private static bool UpdateProtoVesselFileWithNewPartSyncFieldData(Classes.Vessel vessel, uint partFlightId, string moduleName, ushort moduleIndex,
+            string fieldName, PartSyncFieldType fieldType, bool boolValue, short shortValue, ushort uShortValue, int intValue, uint uIntValue,
+            float floatValue, long longValue, ulong uLongValue, double doubleValue, string strValue, float[] vectorValue, float[] quaternionValue)
         {
-            var part = vessel.GetPart(msgData.PartFlightId);
-            if (part != null)
+            var part = vessel.GetPart(partFlightId);
+            if (part == null) return false;
+
+            var module = part.GetModule(moduleName, moduleIndex);
+            if (module == null) return false;
+
+            switch (fieldType)
             {
-                var module = part.GetSingleModule(msgData.ModuleName);
-                if (module != null)
-                {
-                    switch (msgData.FieldType)
-                    {
-                        case PartSyncFieldType.Boolean:
-                            module.UpdateValue(msgData.FieldName, msgData.BoolValue.ToString(CultureInfo.InvariantCulture));
-                            break;
-                        case PartSyncFieldType.Short:
-                            module.UpdateValue(msgData.FieldName, msgData.ShortValue.ToString(CultureInfo.InvariantCulture));
-                            break;
-                        case PartSyncFieldType.UShort:
-                            module.UpdateValue(msgData.FieldName, msgData.UShortValue.ToString(CultureInfo.InvariantCulture));
-                            break;
-                        case PartSyncFieldType.Integer:
-                            module.UpdateValue(msgData.FieldName, msgData.IntValue.ToString(CultureInfo.InvariantCulture));
-                            break;
-                        case PartSyncFieldType.UInteger:
-                            module.UpdateValue(msgData.FieldName, msgData.UIntValue.ToString(CultureInfo.InvariantCulture));
-                            break;
-                        case PartSyncFieldType.Float:
-                            module.UpdateValue(msgData.FieldName, msgData.FloatValue.ToString(CultureInfo.InvariantCulture));
-                            break;
-                        case PartSyncFieldType.Long:
-                            module.UpdateValue(msgData.FieldName, msgData.LongValue.ToString(CultureInfo.InvariantCulture));
-                            break;
-                        case PartSyncFieldType.ULong:
-                            module.UpdateValue(msgData.FieldName, msgData.ULongValue.ToString(CultureInfo.InvariantCulture));
-                            break;
-                        case PartSyncFieldType.Double:
-                            module.UpdateValue(msgData.FieldName, msgData.DoubleValue.ToString(CultureInfo.InvariantCulture));
-                            break;
-                        case PartSyncFieldType.Vector2:
-                            module.UpdateValue(msgData.FieldName, $"{msgData.VectorValue[0].ToString(CultureInfo.InvariantCulture)}," +
-                                                    $"{msgData.VectorValue[1].ToString(CultureInfo.InvariantCulture)}");
-                            break;
-                        case PartSyncFieldType.Vector3:
-                            module.UpdateValue(msgData.FieldName, $"{msgData.VectorValue[0].ToString(CultureInfo.InvariantCulture)}," +
-                                                    $"{msgData.VectorValue[1].ToString(CultureInfo.InvariantCulture)}," +
-                                                    $"{msgData.VectorValue[2].ToString(CultureInfo.InvariantCulture)}");
-                            break;
-                        case PartSyncFieldType.Quaternion:
-                            module.UpdateValue(msgData.FieldName, $"{msgData.QuaternionValue[0].ToString(CultureInfo.InvariantCulture)}," +
-                                                    $"{msgData.QuaternionValue[1].ToString(CultureInfo.InvariantCulture)}," +
-                                                    $"{msgData.QuaternionValue[2].ToString(CultureInfo.InvariantCulture)}," +
-                                                    $"{msgData.QuaternionValue[3].ToString(CultureInfo.InvariantCulture)}");
-                            break;
-                        case PartSyncFieldType.Object:
-                        case PartSyncFieldType.String:
-                        case PartSyncFieldType.Enum:
-                            module.UpdateValue(msgData.FieldName, msgData.StrValue);
-                            break;
-                        default:
-                            throw new ArgumentOutOfRangeException();
-                    }
-                }
+                case PartSyncFieldType.Boolean:
+                    module.UpdateValue(fieldName, boolValue.ToString(CultureInfo.InvariantCulture));
+                    break;
+                case PartSyncFieldType.Short:
+                    module.UpdateValue(fieldName, shortValue.ToString(CultureInfo.InvariantCulture));
+                    break;
+                case PartSyncFieldType.UShort:
+                    module.UpdateValue(fieldName, uShortValue.ToString(CultureInfo.InvariantCulture));
+                    break;
+                case PartSyncFieldType.Integer:
+                    module.UpdateValue(fieldName, intValue.ToString(CultureInfo.InvariantCulture));
+                    break;
+                case PartSyncFieldType.UInteger:
+                    module.UpdateValue(fieldName, uIntValue.ToString(CultureInfo.InvariantCulture));
+                    break;
+                case PartSyncFieldType.Float:
+                    module.UpdateValue(fieldName, floatValue.ToString(CultureInfo.InvariantCulture));
+                    break;
+                case PartSyncFieldType.Long:
+                    module.UpdateValue(fieldName, longValue.ToString(CultureInfo.InvariantCulture));
+                    break;
+                case PartSyncFieldType.ULong:
+                    module.UpdateValue(fieldName, uLongValue.ToString(CultureInfo.InvariantCulture));
+                    break;
+                case PartSyncFieldType.Double:
+                    module.UpdateValue(fieldName, doubleValue.ToString(CultureInfo.InvariantCulture));
+                    break;
+                case PartSyncFieldType.Vector2:
+                    module.UpdateValue(fieldName, $"{vectorValue[0].ToString(CultureInfo.InvariantCulture)}," +
+                                            $"{vectorValue[1].ToString(CultureInfo.InvariantCulture)}");
+                    break;
+                case PartSyncFieldType.Vector3:
+                    module.UpdateValue(fieldName, $"{vectorValue[0].ToString(CultureInfo.InvariantCulture)}," +
+                                            $"{vectorValue[1].ToString(CultureInfo.InvariantCulture)}," +
+                                            $"{vectorValue[2].ToString(CultureInfo.InvariantCulture)}");
+                    break;
+                case PartSyncFieldType.Quaternion:
+                    module.UpdateValue(fieldName, $"{quaternionValue[0].ToString(CultureInfo.InvariantCulture)}," +
+                                            $"{quaternionValue[1].ToString(CultureInfo.InvariantCulture)}," +
+                                            $"{quaternionValue[2].ToString(CultureInfo.InvariantCulture)}," +
+                                            $"{quaternionValue[3].ToString(CultureInfo.InvariantCulture)}");
+                    break;
+                case PartSyncFieldType.Object:
+                case PartSyncFieldType.String:
+                case PartSyncFieldType.Enum:
+                    module.UpdateValue(fieldName, strValue ?? string.Empty);
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException();
             }
+
+            return true;
         }
     }
 }

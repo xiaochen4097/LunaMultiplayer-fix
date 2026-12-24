@@ -1,6 +1,7 @@
 using LmpCommon.Enums;
 using LmpCommon.Xml;
 using System;
+using System.Collections.Generic;
 
 namespace Server.Settings.Definition
 {
@@ -83,5 +84,9 @@ namespace Server.Settings.Definition
 
         [XmlComment(Value = "Sync custom waypoints (ScenarioCustomWaypoints) across players and persist them on the server")]
         public bool SyncCustomWaypoints { get; set; } = true;
+
+        [XmlComment(Value = "List of ScenarioModule names to ignore when syncing between server and clients (case-insensitive). " +
+                            "Defaults to 'LastKSC' so RSS/KSCSwitcher players can select independent launch sites without overwriting each other.")]
+        public List<string> IgnoredScenarios { get; set; } = new List<string> { "LastKSC" };
     }
 }

@@ -10,6 +10,7 @@ namespace LmpCommon.Message.Data.Vessel
 
         public uint PartFlightId;
         public string ModuleName;
+        public ushort ModuleIndex;
         public string MethodName;
 
         public override VesselMessageType VesselMessageType => VesselMessageType.PartSyncCall;
@@ -21,8 +22,9 @@ namespace LmpCommon.Message.Data.Vessel
             base.InternalSerialize(lidgrenMsg);
 
             lidgrenMsg.Write(PartFlightId);
-            lidgrenMsg.Write(ModuleName);
-            lidgrenMsg.Write(MethodName);
+            lidgrenMsg.Write(ModuleName ?? string.Empty);
+            lidgrenMsg.Write(ModuleIndex);
+            lidgrenMsg.Write(MethodName ?? string.Empty);
         }
 
         internal override void InternalDeserialize(NetIncomingMessage lidgrenMsg)
@@ -31,12 +33,13 @@ namespace LmpCommon.Message.Data.Vessel
 
             PartFlightId = lidgrenMsg.ReadUInt32();
             ModuleName = lidgrenMsg.ReadString();
+            ModuleIndex = lidgrenMsg.ReadUInt16();
             MethodName = lidgrenMsg.ReadString();
         }
 
         internal override int InternalGetMessageSize()
         {
-            return base.InternalGetMessageSize() + sizeof(uint) + ModuleName.GetByteCount() + MethodName.GetByteCount();
+            return base.InternalGetMessageSize() + sizeof(uint) + (ModuleName ?? string.Empty).GetByteCount() + sizeof(ushort) + (MethodName ?? string.Empty).GetByteCount();
         }
     }
 }

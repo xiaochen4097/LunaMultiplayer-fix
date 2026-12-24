@@ -31,7 +31,7 @@ namespace LmpClient.Extensions
         {
             foreach (var pps in pv.protoPartSnapshots)
             {
-                if (ModSystem.Singleton.ModControl && !ModSystem.Singleton.AllowedParts.Contains(pps.partName))
+                if (ModSystem.Singleton.ModControl && !ModSystem.Singleton.IsPartAllowed(pps.partName))
                 {
                     if (verboseErrors)
                     {
@@ -43,16 +43,19 @@ namespace LmpClient.Extensions
                     return true;
                 }
 
-                var nonWhitelistedResources = pps.resources.Select(r => r.resourceName)
-                    .Except(ModSystem.Singleton.AllowedResources)
-                    .Where(r => PartResourceLibrary.Instance.resourceDefinitions.Contains(r))
-                    .Distinct()
-                    .ToArray();
-                if (ModSystem.Singleton.ModControl && nonWhitelistedResources.Any() && verboseErrors)
+                if (ModSystem.Singleton.ModControl && verboseErrors && pps.resources != null && pps.resources.Count > 0)
                 {
-                    var msg = $"Protovessel {pv.vesselID} ({pv.vesselName}) contains RESOURCE/S '{string.Join(", ", nonWhitelistedResources)}' not present in the server allowlist on part '{pps.partName}'. Allowing load because the resources exist locally.";
-                    LunaLog.LogWarning(msg);
-                    ChatSystem.Singleton.PmMessageServer(msg);
+                    var nonWhitelistedResources = pps.resources
+                        .Select(r => r.resourceName)
+                        .Where(r => !ModSystem.Singleton.IsResourceAllowed(r) && PartResourceLibrary.Instance.resourceDefinitions.Contains(r))
+                        .Distinct()
+                        .ToArray();
+                    if (nonWhitelistedResources.Length > 0)
+                    {
+                        var msg = $"Protovessel {pv.vesselID} ({pv.vesselName}) contains RESOURCE/S '{string.Join(", ", nonWhitelistedResources)}' not present in the server allowlist on part '{pps.partName}'. Allowing load because the resources exist locally.";
+                        LunaLog.LogWarning(msg);
+                        ChatSystem.Singleton.PmMessageServer(msg);
+                    }
                 }
 
                 if (pps.partInfo == null)
@@ -73,7 +76,7 @@ namespace LmpClient.Extensions
                     LunaLog.LogWarning(msg);
                     ChatSystem.Singleton.PmMessageServer(msg);
 
-                    LunaScreenMsg.PostScreenMessage($"Vessel '{pv.vesselName}' contains the modded RESOURCE: {pps.partName}", 10f, ScreenMessageStyle.UPPER_CENTER);
+                    LunaScreenMsg.PostScreenMessage($"Vessel '{pv.vesselName}' contains the modded RESOURCE: {missingResource.resourceName}", 10f, ScreenMessageStyle.UPPER_CENTER);
                     //We allow loading of vessels that have missing resources. They will be removed by the player with the lock tough...
                 }
             }

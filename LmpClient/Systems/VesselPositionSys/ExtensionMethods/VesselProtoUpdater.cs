@@ -55,7 +55,8 @@
             protoVessel.orbitSnapShot.argOfPeriapsis = update.Orbit[4];
             protoVessel.orbitSnapShot.meanAnomalyAtEpoch = update.Orbit[5];
             protoVessel.orbitSnapShot.epoch = update.Orbit[6];
-            protoVessel.orbitSnapShot.ReferenceBodyIndex = (int)update.Orbit[7];
+            var resolvedBody = update.Body;
+            protoVessel.orbitSnapShot.ReferenceBodyIndex = resolvedBody != null ? resolvedBody.flightGlobalsIndex : (int)update.Orbit[7];
         }
     }
 }

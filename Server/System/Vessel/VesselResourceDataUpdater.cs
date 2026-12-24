@@ -33,19 +33,36 @@ namespace Server.System.Vessel
             if (!(message is VesselResourceMsgData msgData)) return;
             if (VesselContext.RemovedVessels.ContainsKey(msgData.VesselId)) return;
 
-            if (!LastResourcesUpdateDictionary.TryGetValue(msgData.VesselId, out var lastUpdated) || (DateTime.Now - lastUpdated).TotalMilliseconds > FileResourcesUpdateIntervalMs)
+            var vesselId = msgData.VesselId;
+            if (!LastResourcesUpdateDictionary.TryGetValue(vesselId, out var lastUpdated) || (DateTime.Now - lastUpdated).TotalMilliseconds > FileResourcesUpdateIntervalMs)
             {
-                LastResourcesUpdateDictionary.AddOrUpdate(msgData.VesselId, DateTime.Now, (key, existingVal) => DateTime.Now);
+                LastResourcesUpdateDictionary.AddOrUpdate(vesselId, DateTime.Now, (key, existingVal) => DateTime.Now);
+
+                // Snapshot only the active 0..ResourcesCount slice synchronously before returning,
+                // because msgData.Resources is a pooled array that may hold stale entries beyond ResourcesCount
+                // and may be recycled concurrently by the relay/network send path.
+                var count = msgData.Resources == null ? 0 : Math.Min(Math.Max(0, msgData.ResourcesCount), msgData.Resources.Length);
+                if (count == 0) return;
+
+                var snapshot = new VesselResourceInfo[count];
+                for (var i = 0; i < count; i++)
+                {
+                    if (msgData.Resources[i] != null)
+                        snapshot[i] = new VesselResourceInfo(msgData.Resources[i]);
+                }
 
                 _ = RunTrackedAsync(() =>
                 {
                     var updated = false;
-                    lock (GetVesselLock(msgData.VesselId))
+                    lock (GetVesselLock(vesselId))
                     {
-                        if (!VesselStoreSystem.CurrentVessels.TryGetValue(msgData.VesselId, out var vessel)) return;
+                        if (!VesselStoreSystem.CurrentVessels.TryGetValue(vesselId, out var vessel)) return;
 
-                        foreach (var resource in msgData.Resources)
+                        for (var i = 0; i < snapshot.Length; i++)
                         {
+                            var resource = snapshot[i];
+                            if (resource == null || string.IsNullOrEmpty(resource.ResourceName)) continue;
+
                             var part = vessel.GetPart(resource.PartFlightId);
                             if (part != null)
                             {
@@ -62,7 +79,7 @@ namespace Server.System.Vessel
 
                     if (updated)
                         BackupSystem.MarkDirty();
-                }, $"VesselResourceDataUpdater({msgData.VesselId})");
+                }, $"VesselResourceDataUpdater({vesselId})");
             }
         }
     }

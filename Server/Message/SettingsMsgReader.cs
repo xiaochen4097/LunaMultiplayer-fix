@@ -7,6 +7,8 @@ using Server.Context;
 using Server.Message.Base;
 using Server.Server;
 using Server.Settings.Structures;
+using System;
+using System.Linq;
 
 namespace Server.Message
 {
@@ -38,6 +40,11 @@ namespace Server.Message
             msgData.MinCraftLibraryRequestIntervalMs = CraftSettings.SettingsStore.MinCraftLibraryRequestIntervalMs;
             msgData.PrintMotdInChat = GeneralSettings.SettingsStore.PrintMotdInChat;
             msgData.SyncCustomWaypoints = GeneralSettings.SettingsStore.SyncCustomWaypoints;
+            msgData.IgnoredScenarios = GeneralSettings.SettingsStore.IgnoredScenarios?
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Select(s => s.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray() ?? new string[0];
 
             if (GeneralSettings.SettingsStore.GameDifficulty == GameDifficulty.Custom && GameplaySettings.SettingsStore != null)
             {

@@ -33,6 +33,8 @@ namespace LmpClient.Systems.VesselPartSyncUiFieldSys
             base.OnEnabled();
 
             LockEvent.onLockAcquire.Add(VesselPartModuleSyncUiFieldEvents.LockAcquire);
+            GameEvents.onVesselChange.Add(VesselPartModuleSyncUiFieldEvents.OnVesselChange);
+            GameEvents.onVesselWasModified.Add(VesselPartModuleSyncUiFieldEvents.OnVesselWasModified);
 
             SetupRoutine(new RoutineDefinition(250, RoutineExecution.Update, ProcessVesselPartUiFieldsSyncs));
         }
@@ -41,7 +43,9 @@ namespace LmpClient.Systems.VesselPartSyncUiFieldSys
         {
             base.OnDisabled();
 
-            LockEvent.onLockAcquire.Add(VesselPartModuleSyncUiFieldEvents.LockAcquire);
+            LockEvent.onLockAcquire.Remove(VesselPartModuleSyncUiFieldEvents.LockAcquire);
+            GameEvents.onVesselChange.Remove(VesselPartModuleSyncUiFieldEvents.OnVesselChange);
+            GameEvents.onVesselWasModified.Remove(VesselPartModuleSyncUiFieldEvents.OnVesselWasModified);
 
             VesselPartsUiFieldsSyncs.Clear();
         }

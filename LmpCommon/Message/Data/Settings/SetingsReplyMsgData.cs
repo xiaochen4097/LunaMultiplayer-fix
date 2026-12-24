@@ -70,6 +70,7 @@ namespace LmpCommon.Message.Data.Settings
         public int MinCraftLibraryRequestIntervalMs;
         public bool PrintMotdInChat;
         public bool SyncCustomWaypoints;
+        public string[] IgnoredScenarios = new string[0];
 
         public override string ClassName { get; } = nameof(SettingsReplyMsgData);
 
@@ -136,6 +137,12 @@ namespace LmpCommon.Message.Data.Settings
             lidgrenMsg.Write(MinCraftLibraryRequestIntervalMs);
             lidgrenMsg.Write(PrintMotdInChat);
             lidgrenMsg.Write(SyncCustomWaypoints);
+            var ignoredCount = IgnoredScenarios?.Length ?? 0;
+            lidgrenMsg.Write(ignoredCount);
+            for (var i = 0; i < ignoredCount; i++)
+            {
+                lidgrenMsg.Write(IgnoredScenarios[i] ?? string.Empty);
+            }
         }
 
         internal override void InternalDeserialize(NetIncomingMessage lidgrenMsg)
@@ -201,12 +208,28 @@ namespace LmpCommon.Message.Data.Settings
             MinCraftLibraryRequestIntervalMs = lidgrenMsg.ReadInt32();
             PrintMotdInChat = lidgrenMsg.ReadBoolean();
             SyncCustomWaypoints = lidgrenMsg.ReadBoolean();
+            var ignoredCount = lidgrenMsg.ReadInt32();
+            if (ignoredCount < 0) ignoredCount = 0;
+            IgnoredScenarios = ignoredCount == 0 ? new string[0] : new string[ignoredCount];
+            for (var i = 0; i < ignoredCount; i++)
+            {
+                IgnoredScenarios[i] = lidgrenMsg.ReadString();
+            }
         }
 
         internal override int InternalGetMessageSize()
         {
+            var ignoredSize = sizeof(int);
+            if (IgnoredScenarios != null)
+            {
+                for (var i = 0; i < IgnoredScenarios.Length; i++)
+                {
+                    ignoredSize += (IgnoredScenarios[i] ?? string.Empty).GetByteCount();
+                }
+            }
+
             return base.InternalGetMessageSize() + sizeof(WarpMode) + sizeof(GameMode) + sizeof(TerrainQuality) + sizeof(GameDifficulty) +
-                sizeof(bool) * 26 + sizeof(int) * 9 + sizeof(float) * 19 + ConsoleIdentifier.GetByteCount();
+                sizeof(bool) * 26 + sizeof(int) * 9 + sizeof(float) * 19 + (ConsoleIdentifier ?? string.Empty).GetByteCount() + ignoredSize;
         }
     }
 }

@@ -30,7 +30,7 @@ namespace LmpClient.Systems.VesselPositionSys
             }
         }
 
-        public CelestialBody Body => GetBody(BodyIndex);
+        public CelestialBody Body => GetBody(BodyName, BodyIndex);
 
         public VesselPositionUpdate Target { get; set; }
 
@@ -170,7 +170,7 @@ namespace LmpClient.Systems.VesselPositionSys
                 InitializeOrbits();
             }
 
-            if (Target == null) return;
+            if (Target == null || Target.Body == null) return;
 
             //ALWAYS set the position of the vessel even if we don't have anything in the queue. Otherwise its position will shake
             Vessel.SetVesselPosition(this, Target, LerpPercentage);
@@ -198,18 +198,22 @@ namespace LmpClient.Systems.VesselPositionSys
 
         private void InitializeOrbits()
         {
-            var lanFixFactor = GetLanFixFactor(GameTimeStamp, SubspaceId, Vessel, Body);
-            KspOrbit.SetOrbit(Orbit[0], Orbit[1], Orbit[2], Orbit[3] + lanFixFactor, Orbit[4], Orbit[5], CalculateEpochTime(Orbit[6]), Body);
+            var currentBody = Body;
+            var targetBody = Target?.Body;
+            if (currentBody == null || targetBody == null) return;
 
-            lanFixFactor = GetLanFixFactor(Target.GameTimeStamp, Target.SubspaceId, Vessel, Target.Body);
+            var lanFixFactor = GetLanFixFactor(GameTimeStamp, SubspaceId, Vessel, currentBody);
+            KspOrbit.SetOrbit(Orbit[0], Orbit[1], Orbit[2], Orbit[3] + lanFixFactor, Orbit[4], Orbit[5], CalculateEpochTime(Orbit[6]), currentBody);
+
+            lanFixFactor = GetLanFixFactor(Target.GameTimeStamp, Target.SubspaceId, Vessel, targetBody);
             Target.KspOrbit.SetOrbit(Target.Orbit[0], Target.Orbit[1], Target.Orbit[2], Target.Orbit[3] + lanFixFactor, Target.Orbit[4], Target.Orbit[5],
-                CalculateTargetEpochTime(Target.Orbit[6]), Target.Body);
+                CalculateTargetEpochTime(Target.Orbit[6]), targetBody);
 
             var meanAnomalyFixFactor = GetMeanAnomalyFixFactor(GameTimeStamp, SubspaceId, Vessel, KspOrbit);
-            KspOrbit.SetOrbit(Orbit[0], Orbit[1], Orbit[2], Orbit[3] + lanFixFactor, Orbit[4], Orbit[5] + meanAnomalyFixFactor, Orbit[6], Body);
+            KspOrbit.SetOrbit(Orbit[0], Orbit[1], Orbit[2], Orbit[3] + lanFixFactor, Orbit[4], Orbit[5] + meanAnomalyFixFactor, Orbit[6], currentBody);
 
             meanAnomalyFixFactor = GetMeanAnomalyFixFactor(Target.GameTimeStamp, Target.SubspaceId, Vessel, Target.KspOrbit);
-            Target.KspOrbit.SetOrbit(Target.Orbit[0], Target.Orbit[1], Target.Orbit[2], Target.Orbit[3] + lanFixFactor, Target.Orbit[4], Target.Orbit[5] + meanAnomalyFixFactor, Target.Orbit[6], Target.Body);
+            Target.KspOrbit.SetOrbit(Target.Orbit[0], Target.Orbit[1], Target.Orbit[2], Target.Orbit[3] + lanFixFactor, Target.Orbit[4], Target.Orbit[5] + meanAnomalyFixFactor, Target.Orbit[6], targetBody);
         }
 
         private double CalculateTargetEpochTime(double targetEpoch)
@@ -380,11 +384,21 @@ namespace LmpClient.Systems.VesselPositionSys
 
         #region Helper methods
 
-        private static CelestialBody GetBody(int bodyIndex)
+        private static CelestialBody GetBody(string bodyName, int bodyIndex)
         {
             try
             {
-                return FlightGlobals.Bodies[bodyIndex];
+                if (!string.IsNullOrEmpty(bodyName))
+                {
+                    var byName = VesselSerializer.ResolveCelestialBodyByName(bodyName);
+                    if (byName != null)
+                        return byName;
+                }
+
+                if (FlightGlobals.Bodies != null && bodyIndex >= 0 && bodyIndex < FlightGlobals.Bodies.Count)
+                    return FlightGlobals.Bodies[bodyIndex];
+
+                return null;
             }
             catch (Exception)
             {

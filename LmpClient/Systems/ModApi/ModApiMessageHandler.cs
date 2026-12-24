@@ -1,4 +1,5 @@
-﻿using System.Collections.Concurrent;
+﻿using System;
+using System.Collections.Concurrent;
 using LmpClient.Base;
 using LmpClient.Base.Interface;
 using LmpClient.Events;
@@ -14,10 +15,22 @@ namespace LmpClient.Systems.ModApi
 
         public void HandleMessage(IServerMessageBase msg)
         {
-            if (!(msg.Data is ModMsgData msgData)) return;
+            if (!(msg?.Data is ModMsgData msgData)) return;
+            if (string.IsNullOrEmpty(msgData.ModName) || msgData.Data == null || msgData.NumBytes < 0 || msgData.NumBytes > msgData.Data.Length)
+            {
+                LunaLog.LogWarning($"[LMP]: Ignoring malformed mod message (ModName='{msgData.ModName}', NumBytes={msgData.NumBytes}, BufferLength={msgData.Data?.Length ?? 0}).");
+                return;
+            }
 
-            var modData = Common.TrimArray(msgData.Data, msgData.NumBytes);
-            ModApiEvent.onModMessageReceived.Fire(msgData.ModName, modData);
+            try
+            {
+                var modData = Common.TrimArray(msgData.Data, msgData.NumBytes);
+                ModApiEvent.onModMessageReceived.Fire(msgData.ModName, modData);
+            }
+            catch (Exception e)
+            {
+                LunaLog.LogError($"[LMP]: Error dispatching mod message for '{msgData.ModName}': {e}");
+            }
         }
     }
 }

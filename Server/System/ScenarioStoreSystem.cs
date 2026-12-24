@@ -5,6 +5,7 @@ using Server.Settings.Structures;
 using Server.System.Scenario;
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
@@ -17,9 +18,60 @@ namespace Server.System
     /// </summary>
     public static class ScenarioStoreSystem
     {
+        private static readonly HashSet<string> ServerManagedScenarios = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "ContractSystem",
+            "ProgressTracking",
+            "ScenarioDestructibles",
+            "ScenarioUpgradeableFacilities",
+            "Funding",
+            "Reputation",
+            "ResearchAndDevelopment",
+            "StrategySystem"
+        };
+
         public static ConcurrentDictionary<string, ConfigNode> CurrentScenarios = new ConcurrentDictionary<string, ConfigNode>();
 
+        /// <summary>
+        /// Authoritative lossless raw ConfigNode text for non-server-managed scenarios (all third-party mod scenarios
+        /// and non-patched stock scenarios). Storing raw text avoids LunaConfigNode treating literal '{'/' }' inside
+        /// mod JSON/script values as structural ConfigNode braces.
+        /// </summary>
+        public static ConcurrentDictionary<string, string> RawScenarios = new ConcurrentDictionary<string, string>();
+
         private static readonly object BackupLock = new object();
+
+        public static bool IsServerManagedScenario(string scenarioName)
+        {
+            return !string.IsNullOrEmpty(scenarioName) && ServerManagedScenarios.Contains(scenarioName);
+        }
+
+        public static void Clear()
+        {
+            CurrentScenarios.Clear();
+            RawScenarios.Clear();
+        }
+
+        internal static string StripOuterBraces(string rawText)
+        {
+            var trimmed = (rawText ?? string.Empty).Trim();
+            if (trimmed.StartsWith("{") && trimmed.EndsWith("}"))
+                trimmed = trimmed.Substring(1, trimmed.Length - 2).Trim();
+            return trimmed;
+        }
+
+        internal static ConfigNode TryParseScenarioConfigNode(string scenarioName, string rawText)
+        {
+            try
+            {
+                return new ConfigNode(rawText) { Name = scenarioName };
+            }
+            catch (Exception e)
+            {
+                LunaLog.Debug($"Scenario '{scenarioName}' could not be parsed by LunaConfigNode ({e.Message}); preserving lossless raw text.");
+                return new ConfigNode(string.Empty) { Name = scenarioName };
+            }
+        }
 
         /// <summary>
         /// Returns a scenario as text for sending to clients.
@@ -34,6 +86,9 @@ namespace Server.System
             {
                 if (!CurrentScenarios.TryGetValue(scenarioName, out var scenario))
                     return null;
+
+                if (!IsServerManagedScenario(scenarioName) && RawScenarios.TryGetValue(scenarioName, out var rawText))
+                    return rawText;
 
                 return scenario.ToString();
             }
@@ -53,11 +108,18 @@ namespace Server.System
                     {
                         try
                         {
-                            var raw = File.ReadAllText(file).Trim();
-                            if (raw.StartsWith("{") && raw.EndsWith("}"))
-                                raw = raw.Substring(1, raw.Length - 2);
+                            var scenarioName = Path.GetFileNameWithoutExtension(file);
+                            var raw = StripOuterBraces(File.ReadAllText(file));
 
-                            CurrentScenarios.TryAdd(Path.GetFileNameWithoutExtension(file), new ConfigNode(raw) { Name = Path.GetFileNameWithoutExtension(file) });
+                            if (IsServerManagedScenario(scenarioName))
+                            {
+                                CurrentScenarios.TryAdd(scenarioName, new ConfigNode(raw) { Name = scenarioName });
+                            }
+                            else
+                            {
+                                RawScenarios[scenarioName] = raw;
+                                CurrentScenarios.TryAdd(scenarioName, TryParseScenarioConfigNode(scenarioName, raw));
+                            }
                         }
                         catch (Exception e)
                         {
@@ -134,7 +196,9 @@ namespace Server.System
                         if (!CurrentScenarios.TryGetValue(scenario.Key, out var current) || !ReferenceEquals(current, scenario.Value))
                             continue;
 
-                        serialized = current.ToString();
+                        serialized = !IsServerManagedScenario(scenario.Key) && RawScenarios.TryGetValue(scenario.Key, out var rawText)
+                            ? rawText
+                            : current.ToString();
                     }
 
                     lock (BackupLock)

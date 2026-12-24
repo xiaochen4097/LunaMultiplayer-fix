@@ -37,11 +37,16 @@ namespace LmpClient.Systems.ModApi
         /// <param name="relay">If set to <c>true</c>, The server will relay the Message to all other authenticated clients</param>
         public void SendModMessage(string modName, byte[] messageData, int numBytes, bool relay)
         {
-            if (modName == null)
+            if (string.IsNullOrEmpty(modName))
                 return;
             if (messageData == null)
             {
                 LunaLog.LogError($"[LMP]: {modName} attemped to send a null Message");
+                return;
+            }
+            if (numBytes < 0 || numBytes > messageData.Length)
+            {
+                LunaLog.LogError($"[LMP]: {modName} attempted to send an invalid payload length ({numBytes} vs buffer {messageData.Length})");
                 return;
             }
 

@@ -512,19 +512,22 @@ namespace LmpClient
 
         public void SetCommNetParams(Game currentGame)
         {
-            currentGame.Parameters.CustomParams<CommNetParams>().plasmaBlackout =
+            var commNetParams = currentGame?.Parameters?.CustomParams<CommNetParams>();
+            if (commNetParams == null) return;
+
+            commNetParams.plasmaBlackout =
                 SettingsSystem.ServerSettings.ServerCommNetParameters.plasmaBlackout;
-            currentGame.Parameters.CustomParams<CommNetParams>().enableGroundStations =
+            commNetParams.enableGroundStations =
                 SettingsSystem.ServerSettings.ServerCommNetParameters.enableGroundStations;
-            currentGame.Parameters.CustomParams<CommNetParams>().requireSignalForControl =
+            commNetParams.requireSignalForControl =
                 SettingsSystem.ServerSettings.ServerCommNetParameters.requireSignalForControl;
-            currentGame.Parameters.CustomParams<CommNetParams>().rangeModifier =
+            commNetParams.rangeModifier =
                 SettingsSystem.ServerSettings.ServerCommNetParameters.rangeModifier;
-            currentGame.Parameters.CustomParams<CommNetParams>().DSNModifier =
+            commNetParams.DSNModifier =
                 SettingsSystem.ServerSettings.ServerCommNetParameters.DSNModifier;
-            currentGame.Parameters.CustomParams<CommNetParams>().occlusionMultiplierVac =
+            commNetParams.occlusionMultiplierVac =
                 SettingsSystem.ServerSettings.ServerCommNetParameters.occlusionMultiplierVac;
-            currentGame.Parameters.CustomParams<CommNetParams>().occlusionMultiplierAtm =
+            commNetParams.occlusionMultiplierAtm =
                 SettingsSystem.ServerSettings.ServerCommNetParameters.occlusionMultiplierAtm;
         }
 

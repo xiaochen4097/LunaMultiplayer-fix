@@ -35,6 +35,26 @@ This fork focuses on fixing long-standing multiplayer reliability issues across 
 
 ## Key Fixes & Improvements in This Fork
 
+### Mod & RSS/RO Compatibility
+- **`PartModule` sync engine & IL transpiler reliability**:
+  - Replaces `Assembly.GetTypes()` with `GetLoadableTypes()` in `PartModuleRunner` / `FieldModuleStore` so a missing optional dependency in any mod no longer silently aborts all PartModule patching.
+  - Runs Harmony patching sequentially (avoiding Harmony 2 concurrent-patch races), fixes multi-level subclass inheritance (e.g. `ModuleEnginesRF`, `ModuleROSolar`, `FissionReactor`), auto-discovers mod-shipped `GameData/*/LmpPartSync/*.xml`, and fixes IL transpiler bugs for `string`, 64-bit `enum`, custom `struct`, and large methods.
+- **Multi-instance PartModules, flight UI sync & built-in mod definitions**:
+  - Extends `VesselPartSync*` messages with `ushort ModuleIndex` (0-based per-module-name index) so multiple instances of `ModuleB9PartSwitch`, `ModuleAnimateGeneric`, or converters on the same part sync independently.
+  - Expands `VesselPartSyncUiField` to fix its `OnDisabled` event leak, subscribe across vessel switches/modifications, and sync `UI_Toggle`, `UI_FloatRange`, `UI_FloatEdit`, `UI_Cycle`, and `UI_ChooseOption` (including subclasses such as B9 `UI_SubtypeSelector` and `String` values) for persistent flight UI fields on all PartModules.
+  - Dispatches `VesselPartSyncCall` via KSP `BaseEvent` first (supporting `[KSPEvent(name = "...")]` aliases like `ProceduralFairingDecoupler`'s `Jettison`) with parameterless reflection fallback, and ships 13 source-verified PartSync configs in `PartSync/Mods/` (`RealFuels`, `ROLib`, `ProceduralFairings`, `RealChute`, `FAR`, `RemoteTech`, `B9PartSwitch`, `StationPartsExpansionRedux`, `NearFutureElectrical`, `NearFutureSolar`, `NearFuturePropulsion`).
+- **RSS / RO / FAR / Kopernicus / KSCSwitcher / RealFuels runtime fixes**:
+  - Dynamically patches `ModularFlightIntegrator.FixedUpdate`/`Update` (FAR, Kopernicus, RealHeat, DeadlyReentry) with immortal remote-vessel protection and force/torque clearing.
+  - Preserves per-part runtime tolerances (`gTolerance`, `maxPressure`, `crashTolerance`) across immortal toggles (`ProceduralParts`, `ROTanks`, `ROHeatshields`, `TweakScale`, `B9PartSwitch`).
+  - Resolves vessel positions and remaps `ProtoVessel` `ORBIT.REF` by celestial body name (`BodyName` / `IDENT`) so Kopernicus / RSS planet packs with differing body load orders stay aligned.
+  - Refreshes `SafetyBubbleSystem` on `FlightReady` with `PSystemSetup.NonStockLaunchSites` and live `SpaceCenter.Instance` coordinates (`KSCSwitcher` / Kerbal Konstructs) and prevents `KeyNotFoundException` on non-stock homeworlds.
+  - Guards `UIPlanetariumDateTime.SetTime` and `StatusTexts` against `ArgumentOutOfRangeException` thrown by `RSSDateTimeFormatter` on extreme UTs, and null-checks `CommNetParams` for `RemoteTech`.
+  - Reads live `Part.Resources` on loaded vessels (`RealFuels` / `CryoTanks` / `ROTanks`), fixes server `VesselResourceDataUpdater` pooled-array `ResourcesCount` bounds, and dynamically expands the vessel serialization buffer beyond 10 MB for large stations.
+- **Lossless server persistence, `IgnoredScenarios`, ModControl & ModApi**:
+  - Preserves unknown mod `ExtraNodes` on server `Vessel` and `Part` round-trips, and stores third-party mod Scenarios via lossless raw text passthrough so JSON/script `{`/`}` values are never corrupted.
+  - Adds server-configurable `GeneralSettings.xml` → `IgnoredScenarios` (defaults to `LastKSC` so RSS `KSCSwitcher` players can choose independent launch sites without overwriting each other), synced to clients via `SettingsReplyMsgData`.
+  - Fixes `ModSystem` / `ModFileHandler` (`000_Harmony` exclusion, relative path resolution, Windows `\` normalization, case-insensitive SHA comparison, null expansion guard, O(1) `HashSet` part/resource checks, missing-resource message, and `ModWindow` scrolling) and isolates `ModApi` server/client callbacks outside locks.
+
 ### Multiplayer Orbital Docking Physics
 - **Fixed spurious angular momentum during cross-player orbital docking**:
   - Clears buffered `FlightIntegrator` force/torque lists (including `RigidBodyPart`) on disabled/immortal remote vessels so accumulated forces cannot discharge in a single tick on coupling or lock takeover.
@@ -70,8 +90,9 @@ This fork focuses on fixing long-standing multiplayer reliability issues across 
 Download the latest release archive from **[Releases](https://github.com/xiaochen4097/LunaMultiplayer-fix/releases/latest)**.
 
 ### Client (KSP 1.12.5)
-1. Extract the client archive into your KSP installation directory so that both `LunaMultiPlayer` and `000_Harmony` are placed inside `<KSP>/GameData/`.
-2. **Do not** place `LMPServer` inside your KSP `GameData` folder.
+1. Extract the client archive into your KSP installation directory so that both `LunaMultiplayer` (including `PartSync/Mods/`) and `000_Harmony` are placed inside `<KSP>/GameData/`.
+2. **Do not** place `LMPServer` inside your KSP `GameData` folder, and remove `DarkMultiPlayer` if previously installed.
+3. **Matching Server & Client required**: Starting with `v0.30.0-fix.2`, this fork extends the wire protocol for multi-instance `PartModule` sync (`ModuleIndex`), `String` UI field sync, and server-synced `IgnoredScenarios`; deploy the matching Server and Client archives from the same release together.
 
 ### Server (.NET 10 / Docker)
 - **Standalone**: Extract `LMPServer` to any directory outside your KSP folder. Requires the [.NET 10 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (unless using a self-contained build).

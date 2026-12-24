@@ -18,12 +18,19 @@ namespace LmpClient.Systems.Mod
     {
         #region Fields & properties
 
-        public Dictionary<string, string> DllList { get; } = new Dictionary<string, string>();
+        public Dictionary<string, string> DllList { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public bool ModControl { get; set; } = true;
 
         public ModControlStructure ModControlData { get; set; }
         public List<string> AllowedParts { get; set; } = new List<string>();
         public List<string> AllowedResources { get; set; } = new List<string>();
+
+        private HashSet<string> _allowedPartsSet = new HashSet<string>(StringComparer.Ordinal);
+        private HashSet<string> _allowedResourcesSet = new HashSet<string>(StringComparer.Ordinal);
+        private List<string> _cachedAllowedPartsRef;
+        private int _cachedAllowedPartsCount = -1;
+        private List<string> _cachedAllowedResourcesRef;
+        private int _cachedAllowedResourcesCount = -1;
 
         public List<string> MissingExpansions { get; } = new List<string>();
         public List<ForbiddenDllFile> ForbiddenFilesFound { get; } = new List<ForbiddenDllFile>();
@@ -60,6 +67,12 @@ namespace LmpClient.Systems.Mod
 
             AllowedParts.Clear();
             AllowedResources.Clear();
+            _allowedPartsSet.Clear();
+            _allowedResourcesSet.Clear();
+            _cachedAllowedPartsRef = null;
+            _cachedAllowedPartsCount = -1;
+            _cachedAllowedResourcesRef = null;
+            _cachedAllowedResourcesCount = -1;
             MissingExpansions.Clear();
             ForbiddenFilesFound.Clear();
             NonListedFilesFound.Clear();
@@ -70,6 +83,48 @@ namespace LmpClient.Systems.Mod
             ModControlData = null;
         }
 
+        public void SetAllowedPartsAndResources(List<string> allowedParts, List<string> allowedResources)
+        {
+            AllowedParts = allowedParts ?? new List<string>();
+            AllowedResources = allowedResources ?? new List<string>();
+            RefreshAllowedPartsSet();
+            RefreshAllowedResourcesSet();
+        }
+
+        public bool IsPartAllowed(string partName)
+        {
+            if (string.IsNullOrEmpty(partName)) return false;
+            if (!ReferenceEquals(AllowedParts, _cachedAllowedPartsRef) || (AllowedParts?.Count ?? -1) != _cachedAllowedPartsCount)
+                RefreshAllowedPartsSet();
+            return _allowedPartsSet.Contains(partName);
+        }
+
+        public bool IsResourceAllowed(string resourceName)
+        {
+            if (string.IsNullOrEmpty(resourceName)) return false;
+            if (!ReferenceEquals(AllowedResources, _cachedAllowedResourcesRef) || (AllowedResources?.Count ?? -1) != _cachedAllowedResourcesCount)
+                RefreshAllowedResourcesSet();
+            return _allowedResourcesSet.Contains(resourceName);
+        }
+
+        private void RefreshAllowedPartsSet()
+        {
+            _allowedPartsSet = AllowedParts != null
+                ? new HashSet<string>(AllowedParts, StringComparer.Ordinal)
+                : new HashSet<string>(StringComparer.Ordinal);
+            _cachedAllowedPartsRef = AllowedParts;
+            _cachedAllowedPartsCount = AllowedParts?.Count ?? -1;
+        }
+
+        private void RefreshAllowedResourcesSet()
+        {
+            _allowedResourcesSet = AllowedResources != null
+                ? new HashSet<string>(AllowedResources, StringComparer.Ordinal)
+                : new HashSet<string>(StringComparer.Ordinal);
+            _cachedAllowedResourcesRef = AllowedResources;
+            _cachedAllowedResourcesCount = AllowedResources?.Count ?? -1;
+        }
+
         public void BuildDllFileList()
         {
             DllList.Clear();
@@ -77,7 +132,7 @@ namespace LmpClient.Systems.Mod
             foreach (var modFile in GetModFiles())
             {
                 var fileHash = Common.CalculateSha256FileHash(modFile);
-                DllList.Add(GetRelativePath(modFile), fileHash);
+                DllList[GetRelativePath(modFile)] = fileHash;
             }
         }
 
@@ -88,16 +143,26 @@ namespace LmpClient.Systems.Mod
                 RequiredExpansions = GetInstalledExpansions()
             };
 
-            modCtrlStructure.AllowedParts.AddRange(PartLoader.LoadedPartsList.Select(p => p.name));
-            modCtrlStructure.AllowedResources.AddRange(PartResourceLibrary.Instance.resourceDefinitions.Cast<PartResourceDefinition>().Select(r => r.name));
+            modCtrlStructure.AllowedParts.AddRange(PartLoader.LoadedPartsList.Select(p => p.name).Distinct());
+            modCtrlStructure.AllowedResources.AddRange(PartResourceLibrary.Instance.resourceDefinitions.Cast<PartResourceDefinition>().Select(r => r.name).Distinct());
 
             foreach (var modFile in GetModFiles())
             {
+                string fileVersion;
+                try
+                {
+                    fileVersion = FileVersionInfo.GetVersionInfo(modFile).FileVersion;
+                }
+                catch (Exception)
+                {
+                    fileVersion = "unknown";
+                }
+
                 modCtrlStructure.OptionalPlugins.Add(new DllFile
                 {
                     FilePath = GetRelativePath(modFile),
                     Sha = appendSha ? Common.CalculateSha256FileHash(modFile) : string.Empty,
-                    Text = $"{Path.GetFileNameWithoutExtension(modFile)}. Version: {FileVersionInfo.GetVersionInfo(modFile).FileVersion}"
+                    Text = $"{Path.GetFileNameWithoutExtension(modFile)}. Version: {fileVersion}"
                 });
             }
 
@@ -153,29 +218,40 @@ namespace LmpClient.Systems.Mod
 
         public IEnumerable<string> GetBannedPartsFromPartNames(IEnumerable<string> partNames)
         {
-            var bannedParts = partNames.Where(p => !ModControlData.AllowedParts.Contains(p)).ToList();
-            return bannedParts.Distinct();
+            if (!ModControl || ModControlData == null || partNames == null)
+                return Enumerable.Empty<string>();
+
+            return partNames.Where(p => !IsPartAllowed(p)).Distinct().ToList();
         }
 
         public IEnumerable<string> GetBannedResourcesFromResourceNames(IEnumerable<string> resourceNames)
         {
-            var bannedResources = resourceNames.Where(r => !ModControlData.AllowedResources.Contains(r)).ToList();
-            return bannedResources.Distinct();
+            if (!ModControl || ModControlData == null || resourceNames == null)
+                return Enumerable.Empty<string>();
+
+            return resourceNames.Where(r => !IsResourceAllowed(r)).Distinct().ToList();
         }
 
         public List<string> GetInstalledExpansions()
         {
-            var expansionsInfo = ExpansionsInfo?.GetValue(ExpansionsLoader.Instance);
-            if (expansionsInfo != null)
+            try
             {
-                var type = expansionsInfo.GetType();
-                if (type.GetProperty("Keys")?.GetValue(expansionsInfo, null) is ICollection<string> keys)
+                var expansionsInfo = ExpansionsInfo?.GetValue(ExpansionsLoader.Instance);
+                if (expansionsInfo != null)
                 {
-                    return keys.ToList();
+                    var type = expansionsInfo.GetType();
+                    if (type.GetProperty("Keys")?.GetValue(expansionsInfo, null) is ICollection<string> keys)
+                    {
+                        return keys.ToList();
+                    }
                 }
             }
+            catch (Exception ex)
+            {
+                LunaLog.LogWarning($"[LMP]: Could not inspect installed expansions: {ex.Message}");
+            }
 
-            return null;
+            return new List<string>();
         }
 
         #endregion
@@ -183,17 +259,22 @@ namespace LmpClient.Systems.Mod
         #region Private Methods
 
         /// <summary>
-        /// Return the *.dll files that you have in the GameData folder and it's subdirectories except the ones from LMP and Squad
+        /// Return the *.dll files that you have in GameData subdirectories except the ones from LMP, 000_Harmony, and Squad
         /// </summary>
         /// <returns></returns>
         private static IEnumerable<string> GetModFiles()
         {
             var gameDataDir = CommonUtil.CombinePaths(MainSystem.KspPath, "GameData");
+            if (!Directory.Exists(gameDataDir))
+                yield break;
 
             foreach (var modDirectory in Directory.GetDirectories(gameDataDir))
             {
-                var relPathFolder = modDirectory.Substring(modDirectory.ToLower().IndexOf("gamedata", StringComparison.Ordinal) + 9).Replace("\\", "/");
-                if (relPathFolder.StartsWith("squad", StringComparison.OrdinalIgnoreCase) || relPathFolder.StartsWith("lunamultiplayer", StringComparison.OrdinalIgnoreCase))
+                var relPathFolder = Path.GetFileName(modDirectory);
+                if (string.IsNullOrEmpty(relPathFolder)
+                    || relPathFolder.StartsWith("squad", StringComparison.OrdinalIgnoreCase)
+                    || relPathFolder.StartsWith("lunamultiplayer", StringComparison.OrdinalIgnoreCase)
+                    || relPathFolder.Equals("000_harmony", StringComparison.OrdinalIgnoreCase))
                     continue;
 
                 var filesInModFolder = Directory.GetFiles(modDirectory, "*.dll", SearchOption.AllDirectories);
@@ -206,9 +287,20 @@ namespace LmpClient.Systems.Mod
 
         private static string GetRelativePath(string file)
         {
-            return file.ToLowerInvariant()
-                .Substring(file.ToLowerInvariant().IndexOf("gamedata", StringComparison.Ordinal) + 9)
-                .Replace('\\', '/');
+            var gameDataDir = CommonUtil.CombinePaths(MainSystem.KspPath, "GameData")
+                .Replace('\\', '/')
+                .TrimEnd('/') + "/";
+            var normalizedFile = file.Replace('\\', '/');
+
+            if (normalizedFile.StartsWith(gameDataDir, StringComparison.OrdinalIgnoreCase))
+                return normalizedFile.Substring(gameDataDir.Length).ToLowerInvariant();
+
+            var lower = normalizedFile.ToLowerInvariant();
+            var idx = lower.LastIndexOf("/gamedata/", StringComparison.Ordinal);
+            if (idx >= 0)
+                return lower.Substring(idx + "/gamedata/".Length);
+
+            return lower.TrimStart('/');
         }
 
         #endregion

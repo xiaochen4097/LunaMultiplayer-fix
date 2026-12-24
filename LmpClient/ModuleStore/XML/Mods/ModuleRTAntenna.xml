@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<ModuleDefinition xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <Fields>
+        <FieldDefinition>
+            <FieldName>IsRTBroken</FieldName>
+        </FieldDefinition>
+        <FieldDefinition>
+            <FieldName>RTOmniRange</FieldName>
+        </FieldDefinition>
+        <FieldDefinition>
+            <FieldName>RTDishRange</FieldName>
+        </FieldDefinition>
+        <FieldDefinition>
+            <FieldName>RTDeactivatePowerThreshold</FieldName>
+        </FieldDefinition>
+        <FieldDefinition>
+            <FieldName>RTActivatePowerThreshold</FieldName>
+        </FieldDefinition>
+    </Fields>
+    <Methods>
+        <MethodDefinition>
+            <MethodName>EventOpen</MethodName>
+        </MethodDefinition>
+        <MethodDefinition>
+            <MethodName>EventClose</MethodName>
+        </MethodDefinition>
+        <MethodDefinition>
+            <MethodName>EventToggle</MethodName>
+        </MethodDefinition>
+        <MethodDefinition>
+            <MethodName>OverrideOpen</MethodName>
+        </MethodDefinition>
+        <MethodDefinition>
+            <MethodName>OverrideClose</MethodName>
+        </MethodDefinition>
+    </Methods>
+</ModuleDefinition>

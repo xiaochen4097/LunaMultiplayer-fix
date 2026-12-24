@@ -13,7 +13,7 @@ namespace LmpClient.Windows.Mod
             GUI.DragWindow(MoveRect);
             GUILayout.Space(10);
 
-            ScrollPos = GUILayout.BeginScrollView(_missingExpansionsScrollPos);
+            ScrollPos = GUILayout.BeginScrollView(ScrollPos);
 
             if (ModSystem.Singleton.MissingExpansions.Any())
             {

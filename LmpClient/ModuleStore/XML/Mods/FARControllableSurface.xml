@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<ModuleDefinition xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <Fields>
+        <FieldDefinition>
+            <FieldName>flapDeflectionLevel</FieldName>
+        </FieldDefinition>
+    </Fields>
+    <Methods>
+        <MethodDefinition>
+            <MethodName>DeflectMore</MethodName>
+        </MethodDefinition>
+        <MethodDefinition>
+            <MethodName>DeflectLess</MethodName>
+        </MethodDefinition>
+    </Methods>
+</ModuleDefinition>
