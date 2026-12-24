@@ -1,98 +1,135 @@
 <p align="center">
-    <img src="../master/External/logo.png" alt="Luna multiplayer logo"/>
-    <a href="https://www.youtube.com/watch?v=rmJL_c-EJK8"><img src="https://img.youtube.com/vi/rmJL_c-EJK8/0.jpg" alt="Video" height="187" width="250"/></a>    
-    <a href="https://www.youtube.com/watch?v=gf6xyLnpnoM"><img src="https://img.youtube.com/vi/gf6xyLnpnoM/0.jpg" alt="Video" height="187" width="250"/></a>
+    <img src="External/logo.png" alt="Luna Multiplayer logo"/>
 </p>
 
 <p align="center">
-    <a href="https://paypal.me/gavazquez"><img src="https://img.shields.io/badge/paypal-donate-yellow.svg?style=flat&logo=paypal" alt="PayPal"/></a>
-    <a href="https://discord.gg/wKVMhWQ"><img src="https://img.shields.io/discord/378456662392045571.svg?style=flat&logo=discord&label=discord" alt="Chat on discord"/></a>
-    <a href="../../releases"><img src="https://img.shields.io/github/release/lunamultiplayer/lunamultiplayer.svg?style=flat&logo=github&logoColor=white" alt="Latest release" /></a>
-    <a href="../../releases"><img src="https://img.shields.io/github/downloads/lunamultiplayer/lunamultiplayer/total.svg?style=flat&logo=github&logoColor=white" alt="Total downloads" /></a>
+    <a href="https://github.com/xiaochen4097/LunaMultiplayer-fix/releases"><img src="https://img.shields.io/github/v/release/xiaochen4097/LunaMultiplayer-fix?style=flat&logo=github&logoColor=white" alt="Latest release" /></a>
+    <a href="https://github.com/xiaochen4097/LunaMultiplayer-fix/releases"><img src="https://img.shields.io/github/downloads/xiaochen4097/LunaMultiplayer-fix/total.svg?style=flat&logo=github&logoColor=white" alt="Total downloads" /></a>
+    <a href="https://github.com/xiaochen4097/LunaMultiplayer-fix/commits/master"><img src="https://img.shields.io/github/last-commit/xiaochen4097/LunaMultiplayer-fix/master.svg?style=flat&logo=github&logoColor=white" alt="Last commit" /></a>
+    <a href="https://github.com/xiaochen4097/LunaMultiplayer-fix/issues"><img src="https://img.shields.io/github/issues/xiaochen4097/LunaMultiplayer-fix.svg?style=flat&logo=github&logoColor=white" alt="Issues" /></a>
+    <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT%20%2B%20NO%20CLAUDE%20(MITNC--1.0)-blue.svg?style=flat" alt="License" /></a>
 </p>
 
 <p align="center">
+    <a href="https://github.com/LunaMultiplayer/LunaMultiplayer"><img src="https://img.shields.io/badge/Upstream-LunaMultiplayer-4265f4.svg?style=flat&logo=github" alt="Upstream repository" /></a>
     <a href="https://forum.kerbalspaceprogram.com/index.php?/topic/168271-131-luna-multiplayer-lmp-alpha"><img src="https://img.shields.io/badge/KSP%20Forum-Post-4265f4.svg?style=flat" alt="KSP forum post"/></a>
-    <a href="https://github.com/LunaMultiplayer/LunaMultiplayerUpdater"><img src="https://img.shields.io/badge/Automatic-Updater-4265f4.svg?style=flat" alt="Latest build updater"/></a>
+    <a href="https://discord.gg/wKVMhWQ"><img src="https://img.shields.io/discord/378456662392045571.svg?style=flat&logo=discord&label=LMP%20Discord" alt="Chat on Discord"/></a>
 </p>
 
 ---
 
 <p align="center">
-  <a href="../../releases/latest"><img src="../master/External/downloadIcon.png" alt="Download" height="85" width="300"/></a>
-  <a href="../../wiki"><img src="../master/External/documentationIcon.png" alt="Documentation" height="85" width="353"/></a>
+  <a href="https://github.com/xiaochen4097/LunaMultiplayer-fix/releases/latest"><img src="External/downloadIcon.png" alt="Download" height="85" width="300"/></a>
+  <a href="https://github.com/LunaMultiplayer/LunaMultiplayer/wiki"><img src="External/documentationIcon.png" alt="Documentation" height="85" width="353"/></a>
 </p>
 
 ---
 
-# Luna Multiplayer Mod (LMP)
+# Luna Multiplayer Mod (LMP) — Fix Fork
 
-*Multiplayer mod for [Kerbal Space Program (KSP)](https://kerbalspaceprogram.com)*
+A maintained bug-fix fork of [LunaMultiplayer (LMP)](https://github.com/LunaMultiplayer/LunaMultiplayer) for **[Kerbal Space Program (KSP 1.12.5)](https://kerbalspaceprogram.com)**, based on upstream `0.30.0`.
 
-### Main features:
-
-- [x] Clean and optimized code, based on systems and windows which makes it easier to read and modify.
-- [x] Multi threaded.
-- [x] [NTP](https://en.wikipedia.org/wiki/Network_Time_Protocol) protocol to sync the time between clients and the server.
-- [x] [UDP](https://en.wikipedia.org/wiki/User_Datagram_Protocol) based using the [Lidgren](https://github.com/lidgren/lidgren-network-gen3) library for reliable UDP message handling.
-- [x] [Interpolation](http://www.gabrielgambetta.com/entity-interpolation.html) so the vessels won't jump when there are bad network conditions.
-- [x] Multilanguage.
-- [x] [Nat-punchthrough](../../wiki/Master-server) feature so a server doesn't need to open ports on it's router.
-- [x] [IPv6](https://en.wikipedia.org/wiki/IPv6) support for client<->server connections, allowing connection setup even behind symmetric IPv4 NAT
-- [x] Servers displayed within the mod.
-- [x] Settings saved as XML.
-- [x] [UPnP](https://en.wikipedia.org/wiki/Universal_Plug_and_Play) support for servers and [master servers](../../wiki/Master-server)
-- [x] Better creation of network messages so they are easier to modify and serialize.
-- [x] Every network message is cached in order to reduce the garbage collector spikes.
-- [x] Based on tasks instead of threads.
-- [x] Supports career and science modes (funds, science, strategies, etc are shared between all players).
-- [x] Cached [QuickLZ](http://www.quicklz.com) for fast compression without generating garbage.
-- [ ] Support for groups/companies inside career and science modes.
-
-Please check the [wiki](../../wiki) to see how to [install](../../wiki/How-to-install-LMP), [run](../../wiki/How-to-play-with-LMP), [build](../../wiki/How-to-build-LMP) or [debug](../../wiki/Debugging-in-Visual-studio) LMP among other things
-
----
-### Troubleshooting:
-
-Please visit [this page](../../wiki/Troubleshooting) in the wiki to solve the most common issues with LMP 
-[![Analytics](https://ga-beacon.appspot.com/UA-118326748-1/Home?pixel&useReferer)](https://github.com/igrigorik/ga-beacon)
-
----
-### Contributing:
-
-Consider [donating through paypal](https://paypal.me/gavazquez) if you like this project. 
-It will encourage us to do future releases, fix bugs and add new features :star:
-
-Please write the code as you were going to leave it, return after 1 year and you'd have to understand what you wrote.  
-It's **very** important that the code is clean and documented so in case someone leaves, another programmer could take and maintain it. Bear in mind that **nobody** likes to take a project where it's code looks like a dumpster.
-
-There's also a test project in case you want to add tests to your code.
-
----
-### Servers:
-
-You can check [how many servers are up](../../wiki/Master-server-status) and running either in [Release](../../wiki/How-to-get-the-latest-version-of-LMP) or in [Nightly](../../wiki/How-to-get-nightly-builds) versions through our [master servers](../../wiki/Master-server)
-
-| Master server | Release | Nightly |
-| ------------  | ------- |-------- |
-[Dagger](https://github.com/gavazquez) | [![Release servers](https://img.shields.io/website-up-down-brightgreen-red/http/servers.lunamultiplayer.com:8701.svg?label=status)](http://servers.lunamultiplayer.com:8701) | [![Nightly servers](https://img.shields.io/website-up-down-brightgreen-red/http/servers.lunamultiplayer.com:8751.svg?label=status)](http://servers.lunamultiplayer.com:8751) |
-DasSkelett | [![Release servers](https://img.shields.io/website-up-down-brightgreen-red/https/ms.lmp.dasskelett.dev.svg?label=status)](https://ms.lmp.dasskelett.dev/) | [![Nightly servers](https://img.shields.io/website-up-down-brightgreen-red/https/ms-nightly.lmp.dasskelett.dev.svg?label=status)](https://ms-nightly.lmp.dasskelett.dev/) |
-Nightshade | [![Release servers](https://img.shields.io/website-up-down-brightgreen-red/https/lmp.nightshade.fun.svg?label=status)](https://lmp.nightshade.fun/) | [![Nightly servers](https://img.shields.io/website-up-down-brightgreen-red/https/lmp.nightshade.fun/nightly.svg?label=status)](https://lmp.nightshade.fun/nightly/) |
-
----
-### Status:
-
-|   Branch   |   Build  |   Tests  |  Last commit  |   Activity    |    Commits    |
-| ---------- | -------- | -------- | ------------- | ------------- | ------------- |
-| **master** |[![AppVeyor](https://img.shields.io/appveyor/ci/gavazquez/lunamultiplayer/master.svg?style=flat&logo=appveyor)](https://ci.appveyor.com/project/gavazquez/lunamultiplayer/branch/master) | [![AppVeyor Tests](https://img.shields.io/appveyor/tests/gavazquez/lunamultiplayer/master.svg?style=flat&logo=appveyor)](https://ci.appveyor.com/project/gavazquez/lunamultiplayer/branch/master/tests) | [![Last commit](https://img.shields.io/github/last-commit/lunamultiplayer/lunamultiplayer/master.svg?style=flat&logo=github&logoColor=white)](../../commits/master) | [![Commit activity](https://img.shields.io/github/commit-activity/y/lunamultiplayer/lunamultiplayer.svg?style=flat&logo=github&logoColor=white)](../../commits/master) | [![Commits since release](https://img.shields.io/github/commits-since/lunamultiplayer/lunamultiplayer/latest.svg?style=flat&logo=github&logoColor=white)](../../commits/master)
-
-<p align="center">
-    <a href="https://ci.appveyor.com/project/gavazquez/lunamultiplayer/history"><img src="https://buildstats.info/appveyor/chart/gavazquez/lunamultiplayer?buildCount=100" alt="Build history"/></a>
-</p>
+This fork focuses on fixing long-standing multiplayer reliability issues across the KSP client, dedicated server, and Docker deployment, including orbital docking physics, server restart persistence, career contract synchronization, and cross-platform server stability.
 
 ---
 
-<p align="center">
-  <a href="mailto:gavazquez@gmail.com"><img src="https://img.shields.io/badge/email-gavazquez@gmail.com-blue.svg?style=flat" alt="Email: gavazquez@gmail.com" /></a>
-  <a href="./LICENSE"><img src="https://img.shields.io/github/license/lunamultiplayer/LunaMultiPlayer.svg" alt="License" /></a>
-</p>
+## Key Fixes & Improvements in This Fork
+
+### Multiplayer Orbital Docking Physics
+- **Fixed spurious angular momentum during cross-player orbital docking**:
+  - Clears buffered `FlightIntegrator` force/torque lists (including `RigidBodyPart`) on disabled/immortal remote vessels so accumulated forces cannot discharge in a single tick on coupling or lock takeover.
+  - Fixes `VesselExtension.SetImmortal` early-return when `rootPart` already matches the target state so absorbed immortal parts are properly restored to mortal state.
+  - Zeroes `part.rb` / `servoRb` angular velocity and clears accumulated forces/torques each tick in `VesselPositioner` and when skipping immortal vessels in `FlightIntegrator.FixedUpdate`.
+  - Adds a `ModuleDockingNode.SetupFSM` Harmony postfix to suppress one-sided docking magnet forces/torques from an immortal remote weak vessel onto the local dominant vessel during `st_acquire`.
+  - Aligns weak-vessel rigidbody poses (`Physics.SyncTransforms()`) and linear/angular velocity fields to the dominant vessel during cross-player `Part.Couple`, and immediately removes the coupled weak vessel from `VesselPositionSystem` and `VesselFlightStateSystem`.
+
+### Server Restart Persistence & Lifecycle
+- **Graceful shutdown on Windows and Linux/Docker**: handles `SIGTERM`/`SIGINT`, drains pending vessel/scenario/backup queues before exiting, writes files atomically, and uses `exec`-form `CMD ["./Server"]` in `Dockerfile_Server`.
+- **Reliable initial & idle persistence**: persists `StartTime.txt` and `Subspace.txt` immediately on creation, and ensures dirty state backups run even when `PlayerCount == 0`.
+- **Concurrency & serialization**: per-vessel and per-scenario locking with lock-free snapshot serialization (`#509`), plus fixes for vessel/part `ConfigNode` updates, pooled `VesselProtoMsgData` reset, and `/restartserver` argument propagation.
+
+### Server, Common, Updater & Docker
+- **Cross-platform screenshots**: replaces `System.Drawing.Common` with pure-managed `StbImageSharp` + `StbImageWriteSharp` for Linux/Docker compatibility and zero `CA1416` warnings (`#678`, `#733`, `#746`).
+- **Scalable networking**: replaces per-client `LongRunning` OS threads with a `ThreadPool` + `SemaphoreSlim` send loop (`#736`).
+- **Better LAN interface selection**: prioritizes physical RFC 1918 LAN interfaces over VPN/virtual adapters (`#653`).
+- **Modern HTTP client**: migrates `WebClient` to `HttpClient` in `LmpUpdater` and `.NET 10` `LmpCommon` while keeping the `net472` KSP Mono build free of `System.Net.Http` (`#732`).
+- **Custom waypoints toggle**: adds configurable `SyncCustomWaypoints` setting (default `true`) across Server, Common, and Client (`#456`).
+- **Security & correctness**: fixes `LockQuery` kerbal lock ownership, `TimeoutDictionary` isolation, NTP packet parsing, `ServerGeneralSettings.AutoNuke` typo, and path traversal validation.
+
+### KSP 1.12.5 Client
+- **MIA kerbal respawn fix**: prevents MIA kerbals from respawning immediately on reconnect by fixing `OnVesselTerminated`, initializing the respawn timer, adding a `ProtoCrewMember.SetTimeForRespawn` postfix, and unsubscribing `onKerbalLevelUp` on disable (`#703`).
+- **Career contract synchronization**: syncs `HighLogic.CurrentGame.launchID` across contracts and vessels so "Build a new probe/station/base" contracts work reliably (`#651`).
+- **Contract-spawned vessels**: uploads pre-built repair/construction vessels spawned by contracts and prevents duplicate spawns on remote clients (`#458`).
+- **Warp mode enforcement**: blocks map "Warp Here" / automatic warp via `TimeWarp.WarpTo` when the server is configured with `WarpMode.None` (`#752`).
+- **Startup & UI fixes**: prevents `Start`/`OnGUI`/`OnExit` NREs when KSP version/install checks fail (`#751`), allows downloading your own crafts in Craft Library (`#748`), and fixes IPv6 LAN comparison, `MinCraftLibraryRequestIntervalMs`, and `-lmp lmp://host:port` CLI parsing.
+
+---
+
+## Installation
+
+Download the latest release archive from **[Releases](https://github.com/xiaochen4097/LunaMultiplayer-fix/releases/latest)**.
+
+### Client (KSP 1.12.5)
+1. Extract the client archive into your KSP installation directory so that both `LunaMultiPlayer` and `000_Harmony` are placed inside `<KSP>/GameData/`.
+2. **Do not** place `LMPServer` inside your KSP `GameData` folder.
+
+### Server (.NET 10 / Docker)
+- **Standalone**: Extract `LMPServer` to any directory outside your KSP folder. Requires the [.NET 10 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (unless using a self-contained build).
+- **Docker**: Build and run directly with the included `Dockerfile_Server` or `docker-compose.yml`:
+  ```bash
+  docker build --file Dockerfile_Server -t lmpsrv:latest .
+  docker run -td -p 8800:8800/udp -p 8900:8900 --name lmpsrv lmpsrv:latest
+  ```
+  Or with Docker Compose:
+  ```bash
+  docker compose up -d --build
+  ```
+
+For full setup and configuration guides, see the upstream [LunaMultiplayer Wiki](https://github.com/LunaMultiplayer/LunaMultiplayer/wiki) ([Install](https://github.com/LunaMultiplayer/LunaMultiplayer/wiki/How-to-install-LMP), [How to Play](https://github.com/LunaMultiplayer/LunaMultiplayer/wiki/How-to-play-with-LMP), [Server Configuration](https://github.com/LunaMultiplayer/LunaMultiplayer/wiki)).
+
+---
+
+## Building & Testing from Source
+
+### Server, MasterServer & Common (.NET 10 SDK)
+```bash
+dotnet build Server -c Release
+dotnet test ServerTest -c Release
+dotnet test LmpCommonTest -c Release
+dotnet test LmpMasterServerTest -c Release
+```
+
+### Client (`LmpClient`, .NET Framework 4.7.2)
+Building `LmpClient` requires the managed DLLs from a KSP 1.12.5 installation. Follow the [upstream build instructions](https://github.com/LunaMultiplayer/LunaMultiplayer/wiki/How-to-build-LMP) to place the required KSP assemblies and build `LunaMultiPlayer.sln`.
+
+---
+
+## Core LMP Features
+
+- Multi-threaded, task-based architecture organized into clean systems and windows.
+- [NTP](https://en.wikipedia.org/wiki/Network_Time_Protocol) time synchronization between clients and server.
+- Reliable [UDP](https://en.wikipedia.org/wiki/User_Datagram_Protocol) networking built on [Lidgren](https://github.com/lidgren/lidgren-network-gen3) with cached network messages and cached [QuickLZ](http://www.quicklz.com) compression to minimize GC spikes.
+- [Entity interpolation](http://www.gabrielgambetta.com/entity-interpolation.html) for smooth remote vessel movement under poor network conditions.
+- [NAT punchthrough](https://github.com/LunaMultiplayer/LunaMultiplayer/wiki/Master-server), [UPnP](https://en.wikipedia.org/wiki/Universal_Plug_and_Play), and [IPv6](https://en.wikipedia.org/wiki/IPv6) support with an in-game server browser.
+- Supports Sandbox, Science, and Career modes (shared funds, science, strategies, contracts, etc.), multilanguage UI, and XML settings.
+
+---
+
+## Troubleshooting & Bug Reports
+
+- For common LMP setup and gameplay questions, check the [Troubleshooting wiki page](https://github.com/LunaMultiplayer/LunaMultiplayer/wiki/Troubleshooting).
+- For issues specific to this fork, please open an issue in [LunaMultiplayer-fix Issues](https://github.com/xiaochen4097/LunaMultiplayer-fix/issues).
+
+---
+
+## Contributing
+
+Please write code as if you were going to leave it, return after a year, and still need to understand what you wrote. Keep changes clean, well-documented, and covered by unit tests in `ServerTest`, `LmpCommonTest`, or `LmpMasterServerTest` where applicable.
+
+---
+
+## Credits & License
+
+This project is a fork of **[LunaMultiplayer](https://github.com/LunaMultiplayer/LunaMultiplayer)** created by Dagger and the LunaMultiplayer contributors.
+
+Licensed under the **[MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE)**.
